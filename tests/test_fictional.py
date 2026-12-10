@@ -113,7 +113,7 @@ class PostingOnly(unittest.TestCase):
                                        ("/run/live", dict(job="Test", resume=SOURCE))]:
                     response = c.post(endpoint, json=data)
                     self.assertEqual(response.status_code, 400)
-                    self.assertIn("fictional", response.text)
+                    self.assertIn("generated=true", response.text)
                 data = payload(60)
                 data = dict(request_id=data["request_id"], postings=data["postings"], fictional=True)
                 self.assertEqual(c.post("/queue/fictional", json=data).status_code, 202)
@@ -145,6 +145,6 @@ class Migration(unittest.IsolatedAsyncioTestCase):
         item = q.dashboard()["jobs"][0]
         self.assertEqual(item["state"], "done")
         self.assertEqual(item["maximum"], 1)
-        self.assertTrue(item["stem"].startswith("TEST ONLY"))
+        self.assertTrue(item["stem"].startswith("Alex Morgan - "))
         self.assertEqual(list(requests[0]), ["posting"])
         self.assertNotIn("42%", q.row(item["id"])["common"])

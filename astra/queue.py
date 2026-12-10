@@ -11,7 +11,7 @@ import threading
 from uuid import uuid4
 import zipfile
 
-from . import candidate, files, progress, dates, pricing
+from . import candidate, display, files, progress, dates, pricing
 from .remote import RemoteBatches
 from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
@@ -96,7 +96,7 @@ class Queue:
 
     def retire_old_submissions(self):
         # Already submitted provider batches can finish. Never send old source-based jobs after upgrade.
-        note = "Previous workflow retired. Choose Rerun to create a fictional test."
+        note = "Previous workflow retired. Choose Rerun to generate a resume."
         for key, raw in self.db.execute("SELECT id,info FROM jobs WHERE state='queued'").fetchall():
             info = json.loads(raw)
             if not info.get("fictional"):
@@ -159,8 +159,6 @@ class Queue:
             common["previous"] = previous
         now = time.time()
         folder = dates.new_folder(now, key)
-        if batch.simulation or batch.fictional:
-            folder = folder.replace("/", "/TEST-", 1)
         parent = self.exports / folder.split("/")[0]
         if parent.is_symlink():
             raise ValueError("The date folder must be a local directory.")
@@ -173,7 +171,7 @@ class Queue:
             if profile_id:
                 self.profiles.link(key, profile_id, touch=previous is None)
             for posting in batch.postings:
-                stem = filename(batch.candidate, posting, common["calibration"], used)
+                stem = filename(batch.candidate, posting, used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
                             effort=batch.effort, hybrid=batch.hybrid, simulation=batch.simulation or batch.fictional,
                             fictional=batch.fictional, keep_details=batch.keep_details, queued_at=now)
@@ -219,7 +217,7 @@ class Queue:
                     saved = self.db.execute("SELECT result FROM jobs WHERE id=?", (key,)).fetchone()[0]
                     self.legacy_reasons[key] = json.loads(saved or "{}").get("stop", "")
                 item["reason"] = self.legacy_reasons[key]
-            rows.append(item)
+            rows.append(display.dashboard(item))
         return dict(jobs=rows, profiles=self.profiles.summaries(), target=TARGET, now=time.time(),
                     directory=str(self.exports), unmoved=self.unmoved, **self.settings())
 
@@ -273,7 +271,7 @@ class Queue:
             return self.submit(batch, previous=dict(id=key, score=result["after"], writing={}),
                                profile_id=row["profile_id"])
         if common.get("calibration") or result.get("calibration"):
-            raise ValueError("For a fictional test, reuse the original source and confirm real candidate details first.")
+            raise ValueError("Reuse the saved source and confirm candidate details first.")
 
         # Keep the original duty scope. Only an explicit overview request adds summary and skills.
         source = common["resume"]
@@ -417,7 +415,7 @@ class Queue:
             cost = pricing.record(info, usage, tier=tier, model=current.get("model") if current else None)
             if current:
                 current["usd"] = cost
-            info.update(phase="Checking test output" if info.get("simulation") else "Checking evidence and protected lines",
+            info.update(phase="Checking resume" if info.get("simulation") else "Checking evidence and protected lines",
                         characters=data.get("characters", 0), detail="Response received")
         if kind != "receiving":
             info["events"].append([time.time(), info["detail"] if kind in ("connected","accepted") else info["phase"]])
@@ -547,7 +545,10 @@ class Queue:
             for ext in json.loads(row["info"])["formats"]:
                 if fmt in ("all", ext):
                     path = self.file(key, ext)
-                    entries.append((path, path.relative_to(self.exports).as_posix()))
+                    parent = display.folder(row["folder"])
+                    if ext == "report":
+                        parent += "/reports"
+                    entries.append((path, parent + "/" + display.stem(row["stem"]) + SUFFIX[ext]))
         if not entries:
             raise ValueError("No matching exports are ready.")
         return entries
@@ -568,5 +569,8 @@ def compress(entries):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, name in entries:
-            archive.write(path, name)
+            if path.parent.name == "reports" and path.name.endswith(SUFFIX["report"]):
+                archive.writestr(name, display.report_bytes(path))
+            else:
+                archive.write(path, name)
     return out.getvalue()

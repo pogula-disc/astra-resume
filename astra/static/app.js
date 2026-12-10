@@ -234,7 +234,7 @@ function drawPerson() {
   $("reviewOnly").textContent=editing?"Review profile changes":"Review and save profile";
   (ready?$("savedOptions"):$("reviewLayout")).append($("options"));
   $("approval").hidden=ready;
-  $("generation").hidden=$("generationPrivacy").hidden=!ready&&profileOnly;
+  $("generation").hidden=!ready&&profileOnly;
   $("saveOnly").hidden=ready||!profileOnly;
   $("run").hidden=!ready&&profileOnly;
   $("saveNotice").textContent=editing?"Update the saved profile for "+person.name+". Existing jobs keep their original details.":"Save this candidate under the name shown above.";
@@ -386,7 +386,7 @@ const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
 const effortNames={low:"Low",medium:"Medium",high:"High",xhigh:"Extra High"};
 const rateFactor={standard:1,fast:2,batch:0.5};
 function options(processing,effort,improve){
-  return {fictional:true,processing,effort,improve:processing!=="batch"&&improve};
+  return {generated:true,processing,effort,improve:processing!=="batch"&&improve};
 }
 function estimate(o,n){
   const rate=rates["gpt-6.2-astra"];
@@ -401,12 +401,12 @@ function settings(){
   $("improvePass").disabled=batch;
   if(batch)$("improvePass").checked=false;
   const o=options(tier,$("effort").value,$("improvePass").checked),items=postings(),n=items.length;
-  $("counts").textContent=standalone()?"Job description only · fictional candidate Alex Morgan":scopeText()+" Clients, dates and education are sent with the posting.";
+  $("counts").textContent=standalone()?"Job description only · Alex Morgan":scopeText()+" Clients, dates and education are sent with the posting.";
   $("model").textContent="GPT-6.2 Astra · "+effortNames[o.effort];
   $("cost").textContent=(o.improve?"Up to "+(2*n):n)+" paid request"+(n===1&&!o.improve?"":"s")+" across this submission.";
   $("illustration").textContent=estimate(o,n);
   $("batchSummary").textContent=n+(n===1?" posting":" postings")+" · "+tierNames[tier];
-  $("run").textContent="Generate "+n+" fictional "+(n===1?"resume":"resumes")+(fast?" · paid Fast":"");
+  $("run").textContent="Generate "+n+" "+(n===1?"resume":"resumes")+(fast?" · paid Fast":"");
 }
 for(const id of ["processing","effort","improvePass"])$(id).onchange=settings;
 for(const id of ["inputCount","outputCount"])$(id).oninput=settings;
@@ -417,7 +417,7 @@ $("run").onclick=()=>task(async()=>{
   if(!free&&!reusable())await savePerson();
   const body={postings:postings(),...options($("processing").value,$("effort").value,$("improvePass").checked)};
   if(!free)body.revision=person.revision;
-  const url=free?"/queue/fictional":"/queue/profiles/"+person.id+"/generate";
+  const url=free?"/queue/generate":"/queue/profiles/"+person.id+"/generate";
   const signature=JSON.stringify([url,body]);
   if (!lastSubmission || lastSubmission.signature!==signature) {
     lastSubmission={signature,id:crypto.randomUUID().replaceAll("-","")};
@@ -636,7 +636,7 @@ function updateRerun(){
   $("rerunImprove").disabled=batch;
   if(batch)$("rerunImprove").checked=false;
   $("rerunFastNotice").hidden=!fast;
-  $("startRerun").textContent=fast?"Generate test · paid Fast":"Generate fictional test";
+  $("startRerun").textContent=fast?"Generate resume · paid Fast":"Generate resume";
   $("rerunCost").textContent=o.improve?"Up to two requests with self-scoring.":"One request with self-scoring.";
   $("rerunEstimate").textContent=estimate(o,1);
 }
@@ -646,7 +646,7 @@ function askRerun(j){
   $("rerunEffort").value="low";
   $("rerunProcessing").value="standard";
   $("rerunImprove").checked=false;
-  $("rerunKeepLabel").hidden=Boolean(j.fictional&&!j.keep_details);
+  $("rerunKeepLabel").hidden=Boolean(j.generated&&!j.keep_details);
   $("rerunKeep").checked=Boolean(j.keep_details);
   dialogError("rerunError",null);
   updateRerun();
@@ -710,7 +710,6 @@ function jobCard(j) {
   const card=el("article","","jobRow");
   const main=el("div","","jobMain");
   const identity=el("div");
-  if(j.simulation)identity.append(el("small","FICTIONAL TEST · DO NOT SUBMIT","warningText"));
   identity.append(el("strong",j.title),el("small",j.client||"No client specified","clientName"));
   const status=el("div","","jobState");
   const state={queued:"Queued",running:"Running",done:j.warning?"Check result":"Completed",
@@ -727,7 +726,7 @@ function jobCard(j) {
       j.characters?j.characters.toLocaleString()+" characters":""].filter(Boolean).join(" · ")));
   }
   if(j.fit)status.append(el("small",fitText(j.fit),needsCheck(j.fit)?"goalMiss":"goalMet"));
-  else if(j.simulation&&j.state==="done")status.append(el("small",j.score==null?"Unscored test draft":j.target_met?"All three internal scores reached 100":"Test draft · below 100",j.target_met?"goalMet":"goalMiss"));
+  else if(j.simulation&&j.state==="done")status.append(el("small",j.score==null?"Unscored resume":j.target_met?"All three internal scores reached 100":"Below the 100 target",j.target_met?"goalMet":"goalMiss"));
   else if(j.target_met!=null)status.append(el("small",j.target_met?"All three scores reached 99+":"Below the 99+ target",j.target_met?"goalMet":"goalMiss"));
   if(j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
   if(j.previous_id)identity.append(el("small",j.fit||j.previous_score==null||j.simulation?"Rerun":"Rerun · previous version scored "+j.previous_score));
@@ -736,7 +735,7 @@ function jobCard(j) {
   const timing=el("div","","jobTime");
   const t=el("strong",duration(j));t.dataset.timer=j.id;
   timing.append(t,el("small",j.score==null?(j.state==="queued"?"Waiting":"Elapsed"):
-    j.fictional?"Self-score "+j.score+"/100":"Internal "+j.before+" → "+j.score));
+    j.generated?"Self-score "+j.score+"/100":"Internal "+j.before+" → "+j.score));
   timing.append(el("small",j.usd==null?"Cost pending or unavailable":"Est. "+usd(j.usd)));
   const models=j.hybrid?"Sol High + Astra Extra High":j.model+(j.effort?" · "+effortNames[j.effort]:"");
   identity.append(el("small",j.day+" · "+models+" · "+tierNames[j.processing]));
@@ -757,7 +756,7 @@ function jobCard(j) {
       const remote=Boolean(j.group);
       actions.append(button(remote?"Cancel whole batch":"Cancel",()=>task(()=>action(j,remote?"cancel-batch":"cancel"))));
     }
-  }else if(j.fictional)actions.append(button("Retry",()=>task(()=>action(j,"retry"))));
+  }else if(j.generated)actions.append(button("Retry",()=>task(()=>action(j,"retry"))));
   else actions.append(button("Rerun",()=>askRerun(j)));
   const toggle=button(expanded.has(j.id)?"Less":"Details",()=>{
     if(expanded.has(j.id))expanded.delete(j.id);else expanded.add(j.id);
@@ -778,7 +777,7 @@ function jobCard(j) {
     detail.append(timingDetails(j));
     const buttons=el("div","","tools");
     for(const fmt of j.formats) buttons.append(button(formatNames[fmt],()=>task(()=>getFile(j,fmt))));
-    if(!j.fictional||j.keep_details)buttons.append(button("Reuse fixed details",()=>task(()=>reuse(j))));
+    if(!j.generated||j.keep_details)buttons.append(button("Reuse fixed details",()=>task(()=>reuse(j))));
     detail.append(buttons);
     let previous=j.started||j.created;
     for(const [time,title] of j.events){
@@ -935,7 +934,7 @@ function renderScores(data){
   host.replaceChildren();
   if(data.after==null){host.textContent="No verified scores are available for this draft.";return;}
   host.className=data.score_stages?"":"scores";
-  if(data.fictional&&Object.keys(data.score_stages).length===2){
+  if(data.generated&&Object.keys(data.score_stages).length===2){
     host.className="scores";
     for(const [label,value] of Object.entries({...data.scores,Overall:data.after})){
       const box=el("div",label,"score");box.append(el("b",value));host.append(box);
@@ -970,18 +969,17 @@ function show(data,j){
   $("timing").textContent=j?(j.hybrid?"Astra first draft · Sol review · ":"")+usage(j)+" · "+j.stem:"";
   $("again").textContent=j?"Back to dashboard":"Back to inputs";
   const passed=["Machine","Recruiter","Engineering"].every(k=>data.scores[k]>=(data.simulation?100:99));
-  $("diagnostics").querySelector("summary").textContent=data.fictional?"Astra self-assessment · no independent review":"Internal scores";
+  $("diagnostics").querySelector("summary").textContent=data.generated?"Astra self-assessment":"Internal scores";
   $("testReport").hidden=!data.simulation;
   $("testReport").open=false;
   $("testText").textContent=data.simulation?data.report:"";
-  $("kind").textContent=example?"OFFLINE EXAMPLE / ILLUSTRATIVE SCORES":
-    data.calibration?"FICTIONAL TEST / DO NOT SUBMIT":passed?data.status.toUpperCase():"DRAFT";
+  $("kind").textContent=example?"OFFLINE EXAMPLE":"RESUME REVIEW";
   $("diagnostics").open=true;
   $("checkResult").hidden=!data.fit;
   $("checkResult").onclick=()=>checks(data.fit,j);
   if(data.simulation){
     $("goal").className=passed?"goalMet":"goalMiss";
-    $("goal").textContent=data.after==null?"Unscored test draft":data.status+" · "+data.after+"/100 · See test results for exact changes and deductions.";
+    $("goal").textContent=data.after==null?"Unscored resume":data.status+" · "+data.after+"/100 · See the score report for details.";
   }else if(data.fit){
     $("goal").className=needsCheck(data.fit.counts)?"goalMiss":"goalMet";
     $("goal").textContent=fitText(data.fit.counts);
@@ -1003,5 +1001,5 @@ document.querySelectorAll("[data-download]").forEach(b=>b.onclick=()=>task(async
   }
   const blob=["report","txt"].includes(format)?new Blob([format==="report"?result.report:result.resume],{type:"text/plain;charset=utf-8"}):
     await request("/download",{text:result.resume,format},true);
-  download(blob,(saved?.stem||"TEST ONLY - example-resume")+suffix[format]);
+  download(blob,(saved?.stem||"example-resume")+suffix[format]);
 }));

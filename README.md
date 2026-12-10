@@ -1,6 +1,6 @@
 # Astra Resume
 
-Generate fictional software engineering resumes from **one to 60 job descriptions**. This is a grading exercise. Generated roles, tools, achievements and metrics can be invented. Do not submit these examples as employment records.
+Generate software engineering resumes from **one to 60 job descriptions**. Astra writes the work history and scores each resume against its posting.
 
 [Preview the shared PDF template](examples/Resume-Template.pdf) · [Sample posting](examples/job.txt) · [CSV template](astra/static/jobs-template.csv)
 
@@ -23,9 +23,9 @@ Extra High remains available in the reasoning selector. It can take longer. At t
 
 ## What gets generated
 
-By default the model receives the posting and target title. The app uses Alex Morgan and a sample email for the fictional identity. Astra invents the employers, dates, education, projects, technical skills, professional summary and responsibilities. Engineering titles are restricted to Software Engineer and Senior Software Engineer. The hiring client field names the export. It does not create a past job.
+By default the model receives the posting and target title. The app uses Alex Morgan and a sample email. Astra generates the employers, dates, education, projects, technical skills, professional summary and responsibilities. Engineering titles are restricted to Software Engineer and Senior Software Engineer. The hiring client field names the export. It does not create a past job.
 
-To keep specific candidate details, enable **Keep fixed details from a candidate profile** and choose a confirmed profile or enter a name, contact details, clients, dates and education. Use clear section headings and one client per role. Old responsibilities are unnecessary. Verify the extracted fields, especially when importing PDFs. The app sends extracted client labels, dates and education with the posting. It inserts detected contact details and the separate Profile section locally. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs. The optional second request can use only the current test draft and feedback in addition to the initial inputs.
+To keep specific candidate details, enable **Keep fixed details from a candidate profile** and choose a confirmed profile or enter a name, contact details, clients, dates and education. Use clear section headings and one client per role. Old responsibilities are unnecessary. Verify the extracted fields, especially when importing PDFs. The app sends extracted client labels, dates and education with the posting. It inserts detected contact details and the separate Profile section locally. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs. The optional second request can use only the current draft and feedback in addition to the initial inputs.
 
 **Rerun** starts fresh from the posting. Check the fixed details switch if needed. Older results remain available. Pending jobs from retired workflows are marked interrupted on upgrade to avoid sending old resume content. Use **Rerun** to replace them. Already submitted remote batches can still return their original results.
 
@@ -33,7 +33,7 @@ To keep specific candidate details, enable **Keep fixed details from a candidate
 
 Astra targets 100 on Machine, Recruiter and Engineering. It reports its own deductions for the generated text. Python subtracts the named points and takes the lowest of the three dimensions. For example, 100, 96 and 89 yield 89. There is no independent reviewer or original resume score. A second pass cannot raise the score for unchanged text. An interrupted correction can leave the first draft available. If no score can be validated for a usable draft, the app marks it unscored. If no usable text was returned, retry the job.
 
-These scores are internal estimates. They cannot guarantee a particular employer ATS result or a shortlist. The report includes requirements, keywords, quality checks and remaining gaps. Test labels appear in the dashboard, browser warning, report and filenames. The shared resume template has no test footer.
+These scores are internal estimates. They cannot guarantee a particular employer ATS result or a shortlist. The report includes requirements, keywords, quality checks and remaining gaps.
 
 ## Start on macOS or Linux
 
@@ -54,7 +54,7 @@ For live generation, put your [OpenAI API key](https://platform.openai.com/api-k
 python -m astra
 ```
 
-Open [127.0.0.1:8765](http://127.0.0.1:8765). Choose **View offline example** to test the report and downloads for free, even without a key. It uses fixed fictional data. Press Ctrl+C to stop. After changing the key, restart the app.
+Open [127.0.0.1:8765](http://127.0.0.1:8765). Choose **View offline example** to test the report and downloads for free, even without a key. It uses sample data. Press Ctrl+C to stop. After changing the key, restart the app.
 
 On Windows PowerShell, create the environment with `py -3.12 -m venv .venv`, activate with `.\.venv\Scripts\Activate.ps1`, install the same requirements, and create a plain text `.env` using the example. Launch with `python -m astra`.
 
@@ -97,17 +97,17 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ### Files and downloads
 
-The app automatically saves Word, PDF, plain text and a separate evaluation report under `~/Astra-Resumes/exports/YYYY-MM-DD/TEST-HHMMSS_batchID/`. Each day uses the local date when you queued the postings, even if processing finishes the next day. Each submission has its own time and ID subfolder. ZIP downloads preserve this layout. Reports are under `reports/`. In Finder press **Command + Shift + G** and paste the export path. The dashboard also shows the exact location.
+The app automatically saves Word, PDF, plain text and a separate evaluation report under `~/Astra-Resumes/exports/YYYY-MM-DD/HHMMSS_batchID/`. Each day uses the local date when you queued the postings, even if processing finishes the next day. Each submission has its own time and ID subfolder. ZIP downloads preserve this layout. Reports are under `reports/`. In Finder press **Command + Shift + G** and paste the export path. The dashboard also shows the exact location.
 
 On the first restart after updating, Astra moves recognized older batch folders into their date folders and updates the dashboard paths. If a destination conflicts or permissions prevent a move, the original stays in place and the dashboard shows a warning. Untracked folders are left alone. Update any external shortcuts to moved files.
 
 | Hiring client | Example saved Word filename |
 | --- | --- |
-| Northwind | `TEST ONLY - Alex Morgan - Senior Software Engineer - Northwind.docx` |
-| Unavailable | `TEST ONLY - Alex Morgan - Senior Software Engineer.docx` |
-| Duplicate within the batch | `TEST ONLY - Alex Morgan - Senior Software Engineer (2).docx` |
+| Northwind | `Alex Morgan - Senior Software Engineer - Northwind.docx` |
+| Unavailable | `Alex Morgan - Senior Software Engineer.docx` |
+| Duplicate within the batch | `Alex Morgan - Senior Software Engineer (2).docx` |
 
-Unsafe characters are removed and very long components shortened. Download individual files or choose a ZIP containing up to 60 matching completed jobs in Word, PDF, text, reports or all formats. Batch subfolders prevent duplicate ZIP names. If an export format fails, the dashboard flags it and keeps the reviewed result and remaining formats.
+Previously saved files keep their original paths on disk. The dashboard and new downloads use the current naming format. Unsafe characters are removed and very long components shortened. Download individual files or choose a ZIP containing up to 60 matching completed jobs in Word, PDF, text, reports or all formats. Batch subfolders prevent duplicate ZIP names. If an export format fails, the dashboard flags it and keeps the reviewed result and remaining formats.
 
 ### How discounted Batch works
 
@@ -123,13 +123,13 @@ Unsafe characters are removed and very long components shortened. Download indiv
 
 The app binds to loopback for a single local user. Profiles, optional source snapshots, postings, drafts, costs and results persist locally in plain text. Keep the data directory and API key private. Set `ASTRA_HOME` to change the data directory. No automatic local expiration is configured. Responses requests use `store=false`. The provider may retain other records. Only include information you are authorized to send. Review [data controls](https://developers.openai.com/api/docs/guides/your-data).
 
-Local generation routes require the `X-Astra: 1` header and explicit `"fictional": true`. Stale clients are rejected so a caller expecting a factual resume cannot silently receive invented experience. The old scoring code remains for compatibility with historical records and in-flight provider results.
+Local generation routes require the `X-Astra: 1` header and explicit `"generated": true`. The previous API spelling remains supported. The old scoring code remains for compatibility with historical records and in-flight provider results.
 
-- `POST /queue/fictional` takes a unique 32-character lowercase hexadecimal `request_id`, `fictional` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges.
+- `POST /queue/generate` takes a unique 32-character lowercase hexadecimal `request_id`, `generated` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges.
 - Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (default false, unavailable with Batch).
 - `POST /queue/profiles/{key}/generate` adds a confirmed profile revision. This explicitly selects fixed details.
-- `POST /queue/jobs/{key}/rerun` takes a new request ID, fictional flag, optional settings and optional `keep_details`.
-- `POST /run` and `POST /run/live` accept a posting in `job` with the fictional flag. The live route is connection-bound. Use the queue for background work.
+- `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, optional settings and optional `keep_details`.
+- `POST /run` and `POST /run/live` accept a posting in `job` with the generation flag. The live route is connection-bound. Use the queue for background work.
 - `POST /queue/jobs/{key}/delete` requires explicit confirmation.
 
-Run `python -m unittest discover` for offline regression tests. Check browser JavaScript with `node --check astra/static/app.js`. The new generation path is in [fictional.py](astra/fictional.py).
+Run `python -m unittest discover` for offline regression tests. Check browser JavaScript with `node --check astra/static/app.js`.

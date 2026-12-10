@@ -109,7 +109,7 @@ class Exercises(unittest.TestCase):
         result, _ = simulate(first, rounds=1)
         self.assertIsNone(result["after"])
         self.assertNotIn("Worked on SQL", result["resume"])
-        self.assertIn("Missing test blocks", result["stop"])
+        self.assertIn("Missing sections", result["stop"])
         with self.assertRaisesRegex(ServiceError, "No usable"):
             simulate(draft({}), rounds=1)
 
@@ -168,9 +168,9 @@ class TestQueue(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(item["target_met"])
             self.assertEqual(item["maximum"], 2)
             self.assertEqual(requests, [(MODEL, "xhigh", Draft), (MODEL, "xhigh", Assessment)])
-            self.assertIn("/TEST-", item["folder"])
+            self.assertNotIn("/TEST-", item["folder"])
             key = item["id"]
-            self.assertTrue(q.file(key, "docx").name.startswith("TEST ONLY"))
+            self.assertTrue(q.file(key, "docx").name.startswith("Alex Morgan - "))
             with ZipFile(q.file(key, "docx")) as doc:
                 self.assertFalse(any("footer" in name for name in doc.namelist()))
                 self.assertNotIn(b"Fictional", doc.read("word/document.xml"))
@@ -178,7 +178,7 @@ class TestQueue(unittest.IsolatedAsyncioTestCase):
             text = " ".join(p.extract_text() for p in pages)
             self.assertIn("Kafka", text)
             self.assertNotIn("TEST ONLY", text)
-            self.assertIn("Fictional", q.file(key, "report").read_text())
+            self.assertNotIn("Do not submit", q.file(key, "report").read_text())
             self.assertEqual(json.loads(q.row(key)["common"])["resume"], SOURCE)
             with self.assertRaises(ValueError):
                 q.rerun(key, settings())

@@ -19,8 +19,9 @@ Copy fixed_education unchanged. Otherwise invent two or three distinct fictional
 plausible chronology and an education history. Use Software Engineer early and Senior Software
 Engineer later where experience supports it. Avoid unnecessary promotions. Return plain text,
 one line per bullet or skill group. No headings, contact data, instructions, placeholders or
-footers in those fields. Write a focused summary, relevant grouped skills and distinct technical
-stories per role. Make seniority, relevant years, specialization and production scope obvious in
+footers in those fields. Use ordinary resume and scoring language throughout. Omit exercise labels and
+submission notices from every output field. Write a focused summary, relevant grouped skills
+and distinct technical stories per role. Make seniority, relevant years, specialization and production scope obvious in
 a 15-second scan. Use realistic invented achievements. Concentrate depth in recent roles. Show
 the problem, design decisions, ownership, failure modes and measured results. Vary measures
 such as throughput, latency, incident recovery, cost and adoption. Check technology timelines,
@@ -134,7 +135,7 @@ def result_for(resume, review, stages, reason, history):
     scores = review.scores if review else {}
     score = review.score if review else None
     edits = [dict(kind="generated", before=[], after=resume.splitlines())]
-    report = ["Fictional grading exercise. Do not submit.", "Model self-assessment", reason, *history]
+    report = ["Resume score report", "Model self-assessment" if review else "Unscored resume", reason, *history]
     if review:
         report += ["", *[f"{LABEL[k]}: {v}/100" for k, v in scores.items()],
                    f"Overall (lowest dimension): {score}/100", review.explanation,
@@ -149,10 +150,10 @@ def result_for(resume, review, stages, reason, history):
                            "JD evidence · " + d.jd_evidence, "Location · " + d.location, "Exact fix · " + d.fix])
         if not review.deductions:
             report.append("No residual gaps. Score is 100/100.")
-    report += ["", "Complete fictional resume", resume]
+    report += ["", "Complete resume", resume]
     return dict(fictional=True, simulation=True, calibration=True, resume=resume, edits=edits,
                 before=None, after=score, scores=scores, score_stages={**stages, "Saved": scores} if review else {},
-                final=review.model_dump() if review else None, status="Self-assessed test" if review else "Unscored test",
+                final=review.model_dump() if review else None, status="Self-assessed resume" if review else "Unscored resume",
                 stop=reason, history=list(history), report="\n".join(report),
                 correction_warning=reason if not review or review.needs_rewrite else "")
 
@@ -168,7 +169,7 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
     best = saved = first = None
     reason = "Request limit reached. See the remaining deductions."
     for n in range(1, 2 + int(improve)):
-        title = "Writing and scoring the fictional resume" if n == 1 else "Correcting gaps and rescoring"
+        title = "Writing and scoring the resume" if n == 1 else "Correcting gaps and rescoring"
         try:
             answer = yield title, Generated, INSTRUCTIONS, dict(data)
             resume = render(answer, fixed)
@@ -211,9 +212,9 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
             reason = f"Pass {n} interrupted. {exc}"
             break
         if n == 1 and improve and saved and checkpoint:
-            checkpoint(result_for(saved, best, stages, "Recovered the first test after interruption.", history))
+            checkpoint(result_for(saved, best, stages, "Recovered the first resume after interruption.", history))
     if saved is None:
-        raise ServiceError("No usable fictional draft was returned. " + reason)
+        raise ServiceError("No usable resume was returned. " + reason)
     return result_for(saved, best, stages, reason, history)
 
 

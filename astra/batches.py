@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Literal
 
-from pydantic import Field, PrivateAttr, field_validator, model_validator
+from pydantic import AliasChoices, Field, PrivateAttr, field_validator, model_validator
 
 from .model import EFFORT, MODEL, Strict
 from .pricing import ModelName, Processing
@@ -21,7 +21,7 @@ class Generation(Strict):
     match: bool = False
     hybrid: bool = False
     simulation: bool = False
-    fictional: bool = False
+    fictional: bool = Field(default=False, validation_alias=AliasChoices("generated", "fictional"))
     keep_details: bool = False
     improve: bool = False
     refine: bool = False  # Existing requests retain their original call limit.
@@ -31,7 +31,7 @@ class Generation(Strict):
     def validate_workflow(self):
         if self.fictional:
             if self.match or self.hybrid or self.simulation or self.refine:
-                raise ValueError("Refresh the dashboard to use the single fictional generator.")
+                raise ValueError("Refresh the dashboard to use the resume generator.")
             if self.improve and getattr(self, "processing", None) == "batch":
                 raise ValueError("Batch supports one pass. Disable the optional correction.")
             if "effort" not in self.model_fields_set:
@@ -114,14 +114,14 @@ def component(value, limit):
     return value.encode()[:limit].decode(errors="ignore").rstrip(" .-_")
 
 
-def filename(name, posting, calibration, used):
+def filename(name, posting, used):
     parts = [component(name, 55), component(posting.title, 90)]
     if not all(parts):
         raise ValueError("Enter a candidate name and job title with usable filename characters.")
     client = component(posting.client, 55)
     if client:
         parts.append(client)
-    base = ("TEST ONLY - " if calibration else "") + " - ".join(parts)
+    base = " - ".join(parts)
     stem, n = base, 1
     while stem.casefold() in used:
         n += 1

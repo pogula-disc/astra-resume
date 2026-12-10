@@ -196,15 +196,15 @@ def validate_grade(grade, initial=None):
 
 def unscored(layout, changes, history, stop):
     if not any(layout.slots[i].kind == "responsibility" for i in changes):
-        raise ServiceError("No usable test responsibilities were returned. " + stop)
+        raise ServiceError("No usable responsibilities were returned. " + stop)
     # Missing sections are omitted. Never silently substitute the original duties.
     missing = layout.slots.keys() - changes.keys()
     if missing:
-        stop += " Missing test blocks: " + ", ".join(f"{layout.slots[i].kind} ({i})" for i in sorted(missing)) + "."
+        stop += " Missing sections: " + ", ".join(f"{layout.slots[i].kind} ({i})" for i in sorted(missing)) + "."
     partial = {i: (() if i not in layout.titles else layout.slots[i].original) for i in missing}
     partial.update(changes)
     resume = layout.render(partial)
-    report = "\n".join(["Unscored fictional test draft. Do not submit.", stop, *history, "", resume])
+    report = "\n".join(["Unscored resume", stop, *history, "", resume])
     return dict(simulation=True, calibration=True, status="Unscored draft", stop=stop, correction_warning=stop,
                 before=None, after=None, scores={}, history=history, resume=resume, report=report,
                 edits=changed_blocks(layout, partial))
@@ -221,24 +221,24 @@ def exercise(source, jd, selected, rounds, checkpoint=None):
     def result_for(reason):
         if best is None:
             if reason.startswith("Round limit"):
-                reason = "Round limit reached before a complete test could be scored."
+                reason = "Round limit reached before a complete resume could be scored."
             return unscored(layout, current, history, reason)
         reason = f"Saved {winner.lower()}. " + reason
-        status = "Unfinished test draft" if best.needs_rewrite else "Graded test"
+        status = "Unfinished draft" if best.needs_rewrite else "Scored resume"
         result = assemble(source, layout, True, initial, best, saved, history, reason, status, simulation=True)
         result["score_stages"] = {**stages, "Saved": best.scores}
         if best.needs_rewrite:
             result["correction_warning"] = reason
         return result
 
-    interrupted = "Generation was interrupted. Recovered the saved test draft without another request."
-    stop = "Round limit reached. The saved test draft still has fixable gaps."
+    interrupted = "Generation was interrupted. Recovered the saved draft without another request."
+    stop = "Round limit reached. The saved draft still has fixable gaps."
     for n in range(1, rounds+1):
         label = f"Round {n}"
         try:
             if not pending_review:
                 data = dict(jd=jd, outline=layout.outline(current), fixes=feedback)
-                draft = yield f"{label} · Writing fictional responsibilities", Draft, WRITE, data
+                draft = yield f"{label} · Writing responsibilities", Draft, WRITE, data
                 candidate = current.copy()
                 rejected = []
                 for edit in draft.edits:

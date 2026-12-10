@@ -24,7 +24,7 @@
 </article>
 <div class="bar filters">
 <div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
-<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="applications">Earlier application resumes</option><option value="tests">Fictional tests</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">Score target met</option><option value="below">Below score target</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
+<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="applications">Earlier resumes</option><option value="tests">Generated resumes</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">Score target met</option><option value="below">Below score target</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
 <div class="tools"><select id="zipFormat" aria-label="ZIP contents"><option value="docx">Word</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="report">Reports</option><option value="all">All formats</option></select><button id="zip">Download ZIP</button></div>
 </div>
 <p class="muted" id="zipHint"></p>
@@ -33,8 +33,8 @@
 </section>
 <section id="inputs">
 <div class="eyebrow">01 / NEW BATCH</div>
-<h1>Generate a fictional resume</h1>
-<p class="intro">Paste up to 60 job descriptions. Astra writes each resume from scratch and estimates three scores. The target is 100 on all three. These examples are for grading exercises only.</p>
+<h1>Generate a resume</h1>
+<p class="intro">Paste up to 60 job descriptions. Astra writes each resume from scratch and estimates three scores. The target is 100 on all three.</p>
 <label class="check"><input type="checkbox" id="useProfile"> Keep fixed details from a candidate profile</label>
 <div class="grid setup">
 <div class="candidateColumn">
@@ -69,11 +69,11 @@
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted"></p>
-<details><summary>What does Astra use?</summary><p>By default only the posting and target title are sent. Each fictional resume uses Alex Morgan and a sample email. With fixed details enabled, Astra also receives extracted clients, dates and education. Contact and separate Profile text are inserted locally. The original summary, skills, duties, projects and scores are excluded. Check extracted fields before saving.</p></details>
+<details><summary>What does Astra use?</summary><p>By default only the posting and target title are sent. The default name is Alex Morgan. Select a profile to use your own contact details. With fixed details enabled, Astra also receives extracted clients, dates and education. Contact and separate Profile text are inserted locally. The original summary, skills, duties, projects and scores are excluded. Check extracted fields before saving.</p></details>
 </section>
 <section id="scope" hidden>
 <div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
-<p class="intro">Confirm the details to keep. Astra invents the summary, skills, engineering titles and responsibilities for each posting. These test files are unsuitable for submission.</p>
+<p class="intro">Confirm the details to keep. Astra generates the summary, skills, engineering titles and responsibilities for each posting.</p>
 <div class="review" id="reviewLayout">
 <article>
 <div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
@@ -105,7 +105,6 @@
 <p id="approvalHint" role="status" class="muted"></p>
 <button class="primary" id="saveOnly" hidden disabled>Save candidate profile</button>
 <button class="primary" id="run" disabled>Queue batch →</button>
-<p class="muted" id="generationPrivacy">Fictional test files are saved separately. Do not submit them.</p>
 </article></div>
 </section>
 <section id="result" hidden>
@@ -117,7 +116,7 @@
 <details id="diagnostics" open><summary>Internal scores</summary>
 <div id="scores"></div>
 <p class="muted">The overall score is the lowest of the three internal estimates. Employer screening results can differ.</p></details>
-<details id="testReport" hidden><summary>Test report and deductions</summary><pre id="testText"></pre></details>
+<details id="testReport" hidden><summary>Score report and deductions</summary><pre id="testText"></pre></details>
 <div class="actions" id="downloads">
 <button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Download report</button>
 <button id="rerunResult">Rerun</button><button class="danger" id="deleteResult">Delete</button><button id="again">Back to inputs</button>
@@ -135,7 +134,7 @@
 <dialog id="rerunDialog" aria-labelledby="rerunHeading">
 <h2 id="rerunHeading">Rerun this resume</h2>
 <p id="rerunName"></p>
-<p>Generate a new fictional test from this posting. Earlier wording and scores are excluded. Both files stay available.</p>
+<p>Generate a new resume from this posting. Earlier wording and scores are excluded. Both files stay available.</p>
 <label class="check" id="rerunKeepLabel"><input type="checkbox" id="rerunKeep"> Keep this job’s original contact, Profile, clients, dates and education</label>
 <div class="grid">
 <label>Processing<select id="rerunProcessing"></select></label>

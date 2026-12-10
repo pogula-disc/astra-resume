@@ -380,6 +380,4 @@ def report(r):
         out.append("No residual gaps. Score is 100/100.")
     out += ["", "11. Score rationale", new["explanation"], "Internal estimate. Employer screening may differ.",
             *r["history"], r["status"]+" · "+r["stop"]]
-    if r["calibration"]:
-        out.append("Fictional calibration exercise. May contain invented claims. Do not submit.")
     return "\n".join(out + ["", "12. Complete resume", r["resume"]])

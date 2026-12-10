@@ -40,13 +40,13 @@ class Naming(unittest.TestCase):
     def test_portable_names(self):
         used = set()
         p = Posting(title="Senior / Engineer", client="N/A", job="JD")
-        self.assertEqual(filename("Alex Morgan", p, False, used), "Alex Morgan - Senior Engineer")
-        self.assertEqual(filename("alex morgan", p, False, used), "alex morgan - Senior Engineer (2)")
+        self.assertEqual(filename("Alex Morgan", p, used), "Alex Morgan - Senior Engineer")
+        self.assertEqual(filename("alex morgan", p, used), "alex morgan - Senior Engineer (2)")
         p.client = "../ACME: Cloud"
-        self.assertEqual(filename("Alex", p, False, used), "Alex - Senior Engineer - ACME Cloud")
-        self.assertTrue(filename("Alex", p, True, used).startswith("TEST ONLY"))
+        self.assertEqual(filename("Alex", p, used), "Alex - Senior Engineer - ACME Cloud")
+        self.assertEqual(filename("Alex", p, used), "Alex - Senior Engineer - ACME Cloud (2)")
         p.client = "学"*150
-        self.assertLess(len(filename("学"*150, p, True, used).encode()), 230)
+        self.assertLess(len(filename("学"*150, p, used).encode()), 230)
 
     def test_csv(self):
         rows = parse_csv(b'\xef\xbb\xbfjob_title,client,job_description\r\nSWE,,"APIs, SQL\nand Java"\r\n')

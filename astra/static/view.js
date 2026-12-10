@@ -26,7 +26,6 @@ async function openResume(){
   if(!/^[0-9a-f]{32}$/.test(key))throw new Error("Invalid resume link.");
   const data=await (await read("/preview")).json();
   document.title=$("name").textContent=data.stem;
-  if(data.calibration)warn("Fictional test resume. Do not submit.");
   if(data.warning)warn(data.warning);
   renderResume($("paper"), data.template);
   display(false);

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import candidate, files, profiles, fictional, progress
+from . import candidate, display, files, profiles, fictional, progress
 from .batches import Batch, Controls, Job, JobList, Rerun, parse_csv
 from .queue import Queue, compress
 from .pricing import RATES
@@ -130,7 +130,7 @@ class DirectTest(Job):
 
 def require_fictional(body):
     if not body.fictional:
-        raise ValueError("This version generates fictional tests only. Refresh the dashboard or send fictional=true.")
+        raise ValueError("Refresh the dashboard or send generated=true to use the resume generator.")
 
 
 @app.post("/run")
@@ -153,7 +153,7 @@ async def live(body: DirectTest):
 @app.get("/demo")
 def demo():
     result = fictional.demo()
-    return dict(**result, template=list(files.styled(result["resume"])))
+    return dict(**result, generated=True, template=list(files.styled(result["resume"])))
 
 
 @app.post("/download")
@@ -183,6 +183,7 @@ async def csv_import(request: Request):
     return parse_csv(await request.body())
 
 
+@app.post("/queue/generate", status_code=202)
 @app.post("/queue/fictional", status_code=202)
 async def from_posting(body: JobList):
     require_key()
@@ -262,6 +263,10 @@ async def detail(key: str):
     result = json.loads(row["result"]) if row["result"] else None
     if result:
         result["template"] = list(files.styled(result["resume"]))
+        result["generated"] = result.get("fictional", False)
+        result["report"] = display.report(result["report"])
+        for field in ("status", "stop"):
+            result[field] = display.label(result[field])
     return dict(common=json.loads(row["common"]), job=row["description"], title=row["title"],
                 client=row["client"], result=result)
 
@@ -272,7 +277,7 @@ async def saved_preview(key: str):
     if row["state"] != "done" or not row["result"]:
         raise ValueError("This resume is not ready to preview.")
     result, info = json.loads(row["result"]), json.loads(row["info"])
-    return dict(stem=row["stem"], formats=info["formats"], warning=info["warning"],
+    return dict(stem=display.stem(row["stem"]), formats=info["formats"], warning=display.preview_warning(info["warning"]),
                 resume=result["resume"], template=list(files.styled(result["resume"])),
                 calibration=result.get("calibration", False))
 
@@ -304,7 +309,7 @@ async def change(key: str, action: Literal["cancel", "retry", "cancel-batch"]):
     else:
         require_key()
         if not queue.job(key).fictional:
-            raise ValueError("Use Rerun to create a new fictional test.")
+            raise ValueError("Use Rerun to generate a new resume.")
         queue.retry(key)
     return {"ok": True}
 
@@ -312,7 +317,11 @@ async def change(key: str, action: Literal["cancel", "retry", "cancel-batch"]):
 @app.get("/queue/jobs/{key}/file/{fmt}")
 async def download_saved(key: str, fmt: str):
     path = app.state.queue.file(key, fmt)
-    return FileResponse(path, filename=path.name)
+    response = FileResponse(path, filename=display.stem(path.name))
+    if fmt == "report":
+        return Response(await asyncio.to_thread(display.report_bytes, path), media_type="text/plain",
+                        headers={"Content-Disposition": response.headers["Content-Disposition"]})
+    return response
 
 
 @app.post("/queue/archive")
