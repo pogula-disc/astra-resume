@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><span class="model">GPT-6.2 Astra · Extra High</span></div></header>
+<main class="wrap">
+<div id="notice" role="status" hidden></div>
+<section id="inputs">
+<div class="eyebrow">01 / SOURCE MATERIAL</div>
+<h1>Tailor your resume.</h1>
+<p class="intro">Match your experience to a role. Review every editable line before the rewrite begins.</p>
+<div class="grid">
+<article><div class="bar"><h2><label for="resume">Your resume</label></h2><button data-file="resume">Upload file</button></div>
+<textarea id="resume" maxlength="80000" placeholder="Paste your resume here, including section headings and client details."></textarea><small>DOCX, text PDF, TXT or Markdown · 5 MB</small></article>
+<article><div class="bar"><h2><label for="job">Job description</label></h2><button data-file="job">Upload file</button></div>
+<textarea id="job" maxlength="45000" placeholder="Paste the full posting, including required and preferred qualifications."></textarea><small>Include the role title and responsibilities.</small></article>
+</div>
+<input type="file" id="upload" accept=".txt,.md,.pdf,.docx" hidden>
+<div class="actions"><button class="primary" id="inspect">Review editable lines →</button><button id="demo">View offline example</button></div>
+<p id="key" class="muted"></p>
+<details><summary>What stays fixed?</summary><p>Only selected summary, technical skills and client responsibility lines can change. Check imported text for missing details or unusual headings. The export uses a fresh single-column layout. Your reviewed text is the source of truth.</p></details>
+</section>
+<section id="scope" hidden>
+<div class="eyebrow">02 / EDIT PERMISSIONS</div><h1>Check your resume.</h1>
+<p class="intro">Only checked lines can change. Uncheck any profile, title, project, client or other detail that was misclassified. Check each client’s bullets.</p>
+<div class="review">
+<article><div class="bar"><h2>Source lines</h2><button id="back">Edit inputs</button></div><div id="lines"></div></article>
+<article class="options"><h2>Rewrite settings</h2><p id="counts"></p>
+<p class="muted">Missing a section? Go back and put its heading on a separate line. Use Professional Summary, Technical Skills and Professional Experience.</p>
+<label for="rounds">Maximum rewrite rounds</label>
+<select id="rounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+<p class="muted" id="cost"></p>
+<details><summary>Fictional test resumes</summary><label class="check"><input id="cal" type="checkbox"> Allow invented claims for a grading experiment only</label></details>
+<p id="warning" class="warn" hidden>Test documents can include fictional claims. Never submit these for employment.</p>
+<label class="check"><input type="checkbox" id="confirm"> I checked the imported text and selected only summary, skills and responsibilities.</label>
+<button class="primary" id="run" disabled>Tailor and score →</button>
+<p class="muted">Generation sends resume text and the job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
+</article></div>
+</section>
+<section id="result" hidden>
+<div class="eyebrow" id="kind"></div><h1>Resume review</h1>
+<p id="stop" class="intro"></p>
+<div id="scores" class="scores"></div>
+<p class="muted">The projection uses the lowest of the three scores. Each is an internal estimate. Verify all claims before applying.</p>
+<div class="actions" id="downloads"><button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Full report</button><button id="again">Back to inputs</button></div>
+<div class="grid results"><article><h2>Resume preview</h2><pre id="preview"></pre></article>
+<article><h2>Review notes</h2><p id="reason"></p><h3>Remaining deductions</h3><div id="gaps"></div>
+<details open><summary id="changeCount"></summary><div id="changes"></div></details>
+<details><summary>Read full evaluation</summary><pre id="report"></pre></details></article></div>
+</section>
+</main>
+</body></html>

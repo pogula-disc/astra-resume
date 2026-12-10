@@ -1,0 +1,2 @@
+Senior Backend Engineer
+Build Python APIs with FastAPI and PostgreSQL. Own payment retry reliability, prevent duplicate orders, and tune slow SQL queries. Production experience with Kubernetes is preferred.

@@ -1,0 +1,159 @@
+"""Bounded rewrite loop. The model never supplies the final document or a score."""
+import re
+from .layout import Layout, BULLET, protected
+from .model import GRADE, WRITE, Review, Revision, ServiceError, ask
+
+NUM = re.compile(r"(?<!\w)\d[\d,]*(?:\.\d+)?(?:%|[kKmMbB]\b|\+)?")
+CLOSURE = {"rewrite": "Closable by rewriting", "evidence": "Needs new evidence or implausible fabrication",
+           "structural": "Structurally unclosable"}
+LABEL = {"Machine": "ATS / Machine Match", "Recruiter": "Recruiter Shortlist Strength",
+         "Engineering": "Engineering Hiring-Manager Credibility"}
+
+
+def literal(term, text):
+    pattern = re.escape(term.strip()).replace(r"\ ", r"\s+")
+    return bool(re.search(r"(?<![\w+#])" + pattern + r"(?![\w+#])", text, re.I))
+
+
+def phrases(text, length=12):
+    words = re.findall(r"\w+", text.casefold())
+    return {tuple(words[i:i+length]) for i in range(len(words)-length+1)}
+
+
+def apply(layout, current, revision, calibration, jd=""):
+    copied = phrases(jd) - phrases(layout.render({}))
+    result, seen = dict(current), set()
+    original = {b["id"]: "\n".join(b["lines"]) for b in layout.for_model({})}
+    for edit in revision.edits:
+        i = edit.id
+        if i in seen or i not in layout.slots:
+            raise ValueError("Locked or duplicate edit target.")
+        seen.add(i)
+        slot = layout.slots[i]
+        sources = set(edit.sources)
+        if not sources or not sources <= original.keys() or (slot.kind == "responsibility" and sources != {i}):
+            raise ValueError("Missing or cross-client source references.")
+        numbers = set(NUM.findall(" ".join(original[j] for j in sources)))
+        if not 1 <= len(edit.lines) <= 60:
+            raise ValueError("Empty or oversized replacement.")
+        lines = []
+        for raw in edit.lines:
+            line = BULLET.sub("", raw).strip()
+            if (not line or len(line) > 1800 or not line.isprintable() or protected(line, slot.kind)):
+                raise ValueError("A replacement contains protected metadata, a heading or invalid text.")
+            if phrases(line) & copied:
+                raise ValueError("A replacement copied a long phrase from the job description.")
+            if not calibration and set(NUM.findall(line)) - numbers:
+                raise ValueError("A new number lacks evidence in the cited source.")
+            if slot.kind == "responsibility":
+                line = "• " + line
+            lines.append(line)
+        result[i] = tuple(lines)
+    return result
+
+
+def terms(review, text):
+    return [dict(**t.model_dump(), exact=literal(t.keyword, text)) for t in review.terms]
+
+
+def run(source, jd, selected, rounds=3, calibration=False, call=ask):
+    if not jd.strip() or not 1 <= rounds <= 5:
+        raise ValueError("Supply a job description and choose one to five rounds.")
+    layout = Layout(source, selected)
+    original = layout.for_model({})
+    common = dict(mode="calibration" if calibration else "real", jd=jd, original=original)
+    initial = call(Review, GRADE, common)
+    initial.validate_review()
+    rubric = dict(requirements=initial.requirements, keywords=[t.keyword for t in initial.terms])
+    best, changes = initial, {}
+    working, feedback = {}, initial
+    history, rejection = [], ""
+    stop = "Round limit reached."
+    for n in range(1, rounds + 1):
+        if best.score == 100:
+            stop = "All three internal scores reached 100."
+            break
+        if not best.needs_rewrite:
+            stop = "The reviewer found no remaining fix within the permitted edits."
+            break
+        try:
+            revision = call(Revision, WRITE, dict(common, candidate=layout.for_model(working),
+                                                   review=feedback.model_dump(), last_rejection=rejection))
+            proposal = apply(layout, working, revision, calibration, jd)
+            if layout.render(proposal) == layout.render(working):
+                history.append(f"Round {n} proposed no change.")
+                rejection = "No change. Address the remaining rewrite deductions if possible."
+                continue
+            review = call(Review, GRADE, dict(common, candidate=layout.for_model(proposal), **rubric))
+            review.validate_review(initial)
+            if review.unsupported_new_claims:
+                rejection = "Remove unsupported claims. " + " ".join(review.unsupported_new_claims)
+                history.append(f"Round {n} rejected. " + rejection)
+                continue
+            working, feedback, rejection = proposal, review, ""
+            history.append(f"Round {n} scored {review.score}/100.")
+            if review.rank > best.rank or (review.rank == best.rank and not changes):
+                best, changes = review, proposal
+        except ValueError as exc:
+            rejection = str(exc)
+            history.append(f"Round {n} rejected. {rejection}")
+        except ServiceError as exc:
+            stop = f"Interrupted. {exc}"
+            break
+    if best.score == 100:
+        stop = "All three internal scores reached 100."
+    elif not best.needs_rewrite:
+        stop = "Only evidence or fixed qualifications limit this version."
+    status = "Draft" if best.needs_rewrite else "Reviewed"
+    final = layout.render(changes)
+    edits = [dict(line=i+1, kind=layout.slots[i].kind, before=list(layout.slots[i].original), after=list(lines))
+             for i, lines in sorted(changes.items()) if lines != layout.slots[i].original]
+    result = dict(status=status, stop=stop, history=history, calibration=calibration,
+                  before=initial.score, after=best.score, scores=best.scores, resume=final, edits=edits,
+                  original_terms=terms(initial, source), final_terms=terms(best, final),
+                  initial=initial.model_dump(), final=best.model_dump())
+    result["report"] = report(result)
+    return result
+
+
+def report(r):
+    old, new = r["initial"], r["final"]
+    out = [f"1. Current ATS Score: {r['before']}/100", old["explanation"], "", "2. What Is Preventing 100"]
+    if not old["deductions"]:
+        out.append("No material deductions.")
+    for d in sorted(old["deductions"], key=lambda d: -d["points"]):
+        out.extend([f"{d['dimension']} (−{d['points']}) · {d['gap']}", "JD evidence · "+d["jd_evidence"],
+                    "Exact fix · "+d["fix"], "Location · "+d["location"], ""])
+    out += ["3. Critical Missing Keywords"]
+    for group, label in (("missing", "Missing critical keywords"), ("weak", "Weakly represented keywords"),
+                         ("demonstrated", "Already well-covered keywords")):
+        out.append(label)
+        matches = [t for t in r["original_terms"] if t["strength"] == group]
+        for t in matches:
+            out.append(f"{t['keyword']} | literal {'yes' if t['exact'] else 'no'} | conceptual "
+                       f"{'yes' if t['conceptual_match'] else 'no'} | {t['evidence']}")
+        if not matches:
+            out.append("None")
+        out.append("")
+    out.append("4. Exact Changes to Make")
+    for e in r["edits"]:
+        out += [f"Replace {e['kind']} starting at source line {e['line']}", "Remove", *e["before"], "Use", *e["after"], ""]
+    if not r["edits"]:
+        out.append("Original retained. No changes were selected after scoring.")
+    out += ["", "5. Final Quality Check", new["quality"], "Recruiter scan", new["recruiter_scan"], "Keyword recheck"]
+    for t in r["final_terms"]:
+        out.append(f"{t['keyword']} | literal {'yes' if t['exact'] else 'no'} | {t['strength']} | {t['evidence']}")
+    out.append("")
+    for i, (axis, score) in enumerate(r["scores"].items(), 6):
+        out.append(f"{i}. {LABEL[axis]}: {score}/100")
+    out += [f"9. Projected ATS Score After Changes: {r['after']}/100 (lowest dimension)",
+            "", "10. Residual Gap Declaration", "Dimension | Points lost | Resolution | Reason and next step"]
+    for d in new["deductions"]:
+        out.append(f"{d['dimension']} | {d['points']} | {CLOSURE[d['closure']]} | {d['gap']} · {d['location']} · {d['fix']}")
+    if not new["deductions"]:
+        out.append("No residual gaps. Score is 100/100.")
+    out += ["", "11. Score rationale", new["explanation"], "Internal estimate. Employer screening may differ.",
+            *r["history"], r["status"]+" · "+r["stop"]]
+    if r["calibration"]:
+        out.append("Fictional calibration exercise. May contain invented claims. Do not submit.")
+    return "\n".join(out + ["", "12. Complete resume", r["resume"]])
