@@ -18,10 +18,12 @@ class Generation(Strict):
     model: ModelName = MODEL
     rounds: int = Field(default=3, ge=1, le=5)
     single: bool = True
+    match: bool = False
     effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
 
 class Rerun(Generation):
+    tailor_overview: bool = False
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     processing: Processing = "standard"
     single: bool = False
@@ -58,6 +60,7 @@ class Posting(Strict):
 
 
 class JobList(Generation):
+    tailor_overview: bool = False
     processing: Processing = "standard"
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     postings: list[Posting] = Field(min_length=1, max_length=LIMIT)

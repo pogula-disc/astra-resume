@@ -1,5 +1,6 @@
 """Bounded rewrite loop. The model never supplies the final document or a score."""
 import re
+from . import matching
 from .layout import Layout, BULLET, protected
 from .model import TARGET, GRADE, WRITE, QUICK, SinglePass, Review, Revision, ServiceError, ask
 
@@ -56,9 +57,9 @@ def terms(review, text):
     return [dict(**t.model_dump(), exact=literal(t.keyword, text)) for t in review.terms]
 
 
-def run(source, jd, selected, rounds=3, calibration=False, call=ask, *, single=False):
+def run(source, jd, selected, rounds=3, calibration=False, call=ask, *, single=False, match=False):
     """Synchronous compatibility entry point for the sample, tests and JSON clients."""
-    steps = workflow(source, jd, selected, rounds, calibration, single)
+    steps = workflow(source, jd, selected, rounds, calibration, single, match=match)
     try:
         step = next(steps)
         while True:
@@ -96,7 +97,53 @@ def single_result(source, jd, layout, calibration, answer):
                     ["One call with self-assessment. No separate reviewer pass."], stop, "Draft")
 
 
-def workflow(source, jd, selected, rounds, calibration, single, previous=None):
+def match_result(source, layout, common, writing):
+    jd = common["jd"]
+    revision = yield ("Tailoring the resume to the posting", Revision, matching.TAILOR, writing)
+    blockers = []
+    try:
+        proposal = apply(layout, {}, revision, False, jd)
+    except ValueError as exc:
+        proposal = {}
+        blockers.append(str(exc))
+    candidate = layout.for_model(proposal)
+    answer = yield ("Checking requirements and comparing both versions", matching.Comparison,
+                    matching.COMPARE, dict(common, candidate=candidate))
+    initial = answer.initial
+    initial.validate_review()
+    review = answer.final.expand(initial)
+    review.validate_review(initial)
+    rows, issues = matching.compare(answer, jd, common["original"], candidate)
+    if review.unsupported_new_claims:
+        blockers.append("Unsupported claims. " + " ".join(review.unsupported_new_claims))
+    blockers.extend(issues)
+    changed = layout.render(proposal) != source and not blockers and answer.prefer == "candidate"
+    if changed:
+        stop = "Tailored draft saved. " + answer.reason
+    elif blockers:
+        stop = "Original retained. " + blockers[0]
+    elif layout.render(proposal) == source:
+        stop = "Original retained. No wording changed."
+    else:
+        stop = "Original retained. " + answer.reason
+    result = assemble(source, layout, False, initial, review if changed else initial,
+                      proposal if changed else {}, blockers, stop, "Draft")
+    fit = result["fit"] = matching.findings(rows, changed)
+    lines = ["Job match · check these findings against the posting before applying."]
+    for item in fit["items"]:
+        lines.extend(["", f"{item['kind']} · {item['need']} · {item['status']}",
+                      item["posting"] or "Check the posting manually."])
+        if item["source"]:
+            lines.append("Source · " + item["source"])
+        if item["evidence"]:
+            lines.append("Saved version · " + item["evidence"])
+        if item["status"] != "shown":
+            lines.append(item["next_step"])
+    result["report"] = "\n".join(lines) + "\n\nInternal diagnostics\n" + result["report"]
+    return result
+
+
+def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
@@ -105,6 +152,10 @@ def workflow(source, jd, selected, rounds, calibration, single, previous=None):
     original = layout.for_model({})
     common = dict(mode="calibration" if calibration else "real", original=original, jd=jd)
     writing = dict(common, previous_draft=previous) if previous else common
+    if match:
+        if single or calibration:
+            raise ValueError("Job match requires Standard processing with real source evidence.")
+        return (yield from match_result(source, layout, common, writing))
     if single:
         answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, writing)
         return single_result(source, jd, layout, calibration, answer)

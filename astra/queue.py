@@ -15,7 +15,7 @@ from . import candidate, files, progress, dates, pricing
 from .remote import RemoteBatches
 from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
-from .layout import Layout, PRIVATE
+from .layout import Layout, PRIVATE, inspect
 from .model import AXES, MODEL, TARGET, ServiceError
 
 PDF_LOCK = threading.Lock()
@@ -111,18 +111,25 @@ class Queue:
             raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
 
     def submit(self, batch, *, previous=None, profile_id=None):
+        if batch.match and (batch.single or batch.calibration):
+            raise ValueError("Job match requires Standard processing with real source evidence.")
         if batch.processing == "batch" and not batch.single:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard for separate review rounds.")
         key = batch.request_id
-        payload = batch.model_dump_json() + (previous["id"] if previous else "")
+        # Preserve request fingerprints from before these opt-in flags existed.
+        omit = {k for k in ("match", "tailor_overview") if not getattr(batch, k)}
+        payload = batch.model_dump_json(exclude=omit) + (previous["id"] if previous else "")
         digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
         if existing:
             if existing[0] != digest:
                 raise ValueError("This submission ID already belongs to another batch.")
             return key
-        Layout(batch.resume, batch.selected)
-        common = batch.model_dump(exclude={"postings", "request_id"})
+        common = batch.model_dump(exclude={"postings", "request_id", "tailor_overview"})
+        if batch.tailor_overview:
+            overview = {r["id"] for r in inspect(batch.resume) if r["allowed"] in ("summary", "skills")}
+            common["selected"] = sorted(overview.union(batch.selected))
+        Layout(batch.resume, common["selected"])
         if previous:
             common["previous"] = previous
         now = time.time()
@@ -209,7 +216,7 @@ class Queue:
         if common.get("calibration") or result.get("calibration"):
             raise ValueError("For a fictional test, reuse the original source and confirm real candidate details first.")
 
-        # Older submissions could edit summaries or skills. Never expand their permissions.
+        # Keep the original duty scope. Only an explicit overview request adds summary and skills.
         source = common["resume"]
         _, duties = candidate.extract(source)
         selected = sorted(set(duties).intersection(common["selected"]))
@@ -359,6 +366,8 @@ class Queue:
             info["warning"] = result["stop"]
         if result.get("coverage_warning"):
             info["warning"] = (info.get("warning", "") + " " + result["coverage_warning"]).strip()
+        if "fit" in result:
+            info["fit"] = result["fit"]["counts"]
         info.update(phase="Saving files", detail="", score=result["after"], before=result["before"], scores=result["scores"],
                     changed=bool(result["edits"]), updated=time.time())
         with self.db:

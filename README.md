@@ -1,14 +1,24 @@
 # Astra Resume
 
-Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Check your three scores, rerun a saved resume with another model and download a clean Word document, PDF, plain text or a separate evaluation report.
+Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Check which job requirements have supporting evidence, rerun a saved resume with another model and download a clean Word document, PDF, plain text or a separate evaluation report.
 
-**Save each candidate once.** Select their name for future batches and enter only the new job descriptions. Confirm again when you change the source resume. Only responsibilities under each client are eligible for rewriting. The dashboard preserves your confirmed summary, skills, profile and other facts.
+**Save each candidate once.** Select their name for future batches and enter only the new job descriptions. Confirm again when you change the source resume. The dashboard tailors the **professional summary, technical skills and client responsibilities** for each posting. The separate Profile section and other confirmed details stay fixed. Generated text never replaces your saved source.
 
 [Preview the shared PDF template](examples/Resume-Template.pdf) · [Download the Word example](https://github.com/pogula-disc/astra-resume/raw/main/examples/Resume-Template.docx) · [Sample source text](examples/template.txt)
 
 Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
 
-The target is **99 or higher on all three internal scores**. Standard dashboard submissions now default to two rewrite rounds, which can use up to five paid requests per posting. Choose Quick for one request. Scores depend on the job and verified evidence. Employer screening systems can grade differently.
+## Choose a resume for an application
+
+Use **Job match · write and verify**, the default for Standard submissions and reruns. A high internal score cannot guarantee an interview. Check the actual posting and application questions before submitting.
+
+1. The writer puts relevant skills, client work and supported results first. It gets a chance to improve the original even when some requirements are missing.
+2. A separate request compares the original and proposed versions. It sees the posting and both texts without the writer’s rationale or previous scores. The reviewer can prefer a clearer draft even if an internal score falls. The app keeps the original if edits fail validation, the reviewer flags unsupported claims, or the comparison detects lost support for a required qualification or core duty.
+3. Open **Check requirements** on a completed job. Read the quoted posting and evidence in the saved version. Required qualifications, core duties, preferences and screening conditions are separate. Check authorization, location and other screening answers yourself.
+4. If you have relevant experience missing from the source, select **Update evidence**. The form loads the latest linked profile and the same posting. If the profile is gone, it starts from the original snapshot. Add the tool, what you did, which client it was for and any result you can substantiate. Confirm the updated source and queue a new version. Skip unsupported claims.
+5. Filter by **Required evidence found** to see drafts with traceable support for every identified minimum. **Check requirements** also flags screening conditions, gaps in core work, uncertain citations or postings without explicit minimums. The filters can overlap. Compare interview invitations across similar applications when judging whether a change helps.
+
+Quote checks ignore case and whitespace and require the supplied resume block. They establish that text is present. A model can still overlook a requirement, misread a quote or miss an unsupported claim. A preferred skill does not count toward required coverage. A posting with no identified minimums never receives automatic full coverage.
 
 ## Start on macOS or Linux
 
@@ -82,7 +92,7 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ### Rerun and delete
 
-- **Rerun** is available on a completed dashboard row and its review page. Choose a model, reasoning effort and processing mode, check the estimated cost and select **Queue new version**. The default rerun uses Astra Extra High with up to three rewrite rounds, or seven paid requests. Lower-cost options include fewer rounds, Quick and Batch.
+- **Rerun** is available on a completed dashboard row and its review page. Choose a model, reasoning effort and processing mode, check the estimated cost and select **Queue new version**. The default rerun uses Astra Extra High with Job match and up to two paid requests. Quick and Batch use one.
 - Each rerun gets a new dated batch folder. The previous version remains available under **All batches**. The app shows its score for comparison. Models may grade differently. The source score on a new run comes from reassessing the original.
 - A rerun uses the same job posting, confirmed source and eligible responsibility blocks. Previous bullet wording and fixable gaps guide the writer. The original remains the evidence source. To supply new facts, use **New batch → Edit or replace source**, update the source and confirm it for a new submission. Legacy fictional test runs require this fresh confirmation.
 - **Delete** asks for confirmation before permanently removing a completed version from local history and deleting the files recorded for that version, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. The app leaves other files and folders alone. If a filesystem error interrupts deletion, correct the problem and retry.
@@ -142,11 +152,12 @@ After generation, the dashboard estimates costs from returned usage, including r
 | --- | ---: | --- |
 | Quick + Low | 1 | Fastest option. The model rewrites and scores in one response with less reasoning. |
 | Quick + Extra High | 1 | Same workflow with more reasoning. Can still take several minutes. |
-| Aim for 99+ (Standard default) | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
+| Job match (Standard default) | 2 | Write once, compare both versions and check evidence for the posting. |
+| Aim for 99+ | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
 
-Quick mode produces a **draft** with self-assessed scores. Both workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. No paid priority processing is enabled.
+Quick mode produces a **draft** with self-assessed scores. All workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. No paid priority processing is enabled.
 
-The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. With 60 postings the default two rounds can use up to 300 calls. Three rounds can use up to 420. Check your API budget before starting. Each Standard call has a 15-minute timeout. For Standard, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
+The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. For 60 postings Job match uses up to 120 calls. Aim for 99+ can use up to 300 calls with two rounds or 420 with three. Token usage varies by workflow. Check your API budget before starting. Each Standard call has a 15-minute timeout. For Standard, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
 
 ## Use your own resume
 
@@ -159,11 +170,12 @@ The table gives the call count **per posting**. A batch of 60 Quick jobs uses up
 | Content | Treatment for new dashboard submissions |
 | --- | --- |
 | Responsibilities under each client | Tailor detected duties using evidence from the same block |
-| Professional summary, technical skills and profile | Keep the confirmed wording |
+| Professional summary and technical skills | Prioritize relevant, supported facts from the source |
+| Separate Profile section | Keep the confirmed wording |
 | Contact details, links, employers, clients, titles, locations, dates, education, credentials and remaining sections | Copy from the confirmed source in order |
 | Browser, Word and PDF | Use one single-column design with a prominent name, teal section headings, fine rules and hanging bullet indents |
 
-The server derives responsibility blocks automatically and rejects model edits outside those blocks. A source revision check prevents approval from carrying over after a correction. Inline responsibility headings may be split from the following text before review. A role with no detected duties keeps its original text. No missing experience is invented. Older queued jobs and retries retain their original edit scope. Use **Reuse source resume** for the new confirmation workflow.
+The server identifies editable blocks automatically. Place **Professional Summary** and **Technical Skills** on their own lines with the content below. Missing sections are never inserted. The form flags sections without detected editable text. Mixed heading and content lines, dates and other protected metadata can stay locked. A source revision check prevents approval from carrying over after a correction. Inline responsibility headings may be split from the following text before review. A role with no detected duties keeps its original text. No missing experience is invented. Older queued jobs and retries retain their original edit scope. Use **Reuse source resume** for the new confirmation workflow.
 
 The template applies to new exports and browser previews. Fonts, wrapping and page breaks can vary by viewer. Existing downloaded and saved Word and PDF files are left intact.
 
@@ -171,9 +183,9 @@ The template applies to new exports and browser previews. Fonts, wrapping and pa
 
 ## Scoring and evidence
 
-The initial assessment extracts JD requirements and critical terms. In separate review mode a writer proposes scoped changes. A separate reviewer evaluates each candidate against the same ordered checklist and original evidence. Python checks the checklist, term order and deduction arithmetic. It computes case-insensitive literal matches separately from the model’s conceptual and hands-on evidence assessments.
+The model identifies posting requirements and critical terms. In separate review mode a writer proposes scoped changes. A separate reviewer evaluates each candidate against the same ordered checklist and original evidence. Python checks the checklist, term order and deduction arithmetic. It computes case-insensitive literal matches separately from the model’s conceptual and hands-on evidence assessments.
 
-Each dimension starts at 100. The app subtracts its named deductions. The projection is the **minimum** of machine match, recruiter shortlist strength and engineering credibility. For example, scores of 97, 93 and 95 yield 93. The report includes the original gaps ranked by points, keyword evidence, precise removals and replacements, quality checks, the three scores, residual deductions and the complete resume.
+Each dimension starts at 100. The app subtracts its named deductions. The internal overall score is the **minimum** of machine match, recruiter shortlist strength and engineering credibility. For example, scores of 97, 93 and 95 yield 93. The report includes the original gaps ranked by points, keyword evidence, precise removals and replacements, quality checks, the three scores, residual deductions and the complete resume.
 
 Filter the dashboard by **All scores 99+** to find or ZIP only versions that meet the target. **Below 99** includes any completed job with at least one score of 98 or less. For example, Machine 61, Recruiter 71 and Engineering 47 yield an overall 47.
 
@@ -185,7 +197,7 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 ## API usage and privacy
 
 - The [Responses API](https://developers.openai.com/api/docs/models/gpt-6.2-astra) receives the selected model (default `gpt-6.2-astra`), your chosen reasoning effort (default `xhigh`), strict JSON schemas and `store=false`. No silent model substitution. Your API project needs access and billing.
-- The default Standard workflow can use five billable calls per posting. Quick and Batch use one. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
+- The default Standard workflow can use two billable calls per posting. Quick and Batch use one. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
 - Saved candidate profiles, drafts, submitted resumes, postings, detected edit targets, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears profiles, dashboard history and the pending queue. Exported files are separate.
 - Override the local data directory with `ASTRA_HOME` in `.env` before starting. Switching folders opens a separate history. Keep this directory outside the public repository. Only one server may own a data directory at a time.
 - Import, candidate confirmation, example and exports require no OpenAI call. Live runs send the job posting and resume text, including locked context. Common email, URL and phone patterns in the resume are masked on the model copy. Names, employers, addresses and other sensitive details may remain. Only use material you are authorized to send. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
@@ -195,6 +207,8 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 ## Development
 
 The profile endpoints require the local `X-Astra: 1` header. Use `POST /queue/profiles/draft` to store an imported source, `GET /queue/profiles` to list candidates and `GET /queue/profiles/{key}` to load one. The browser uses `POST /candidate` for correction previews. It confirms a profile with `POST /queue/profiles`, passing the reviewed text, revision and explicit confirmation. Updates also carry the profile ID and previous revision.
+
+To request the dashboard defaults via the API, pass `"processing":"standard", "single":false, "match":true, "tailor_overview":true` on profile generation or rerun. Job match ignores rounds and requires real source evidence. Omitting the new flags preserves existing API behavior. Quick and iterative workflows can also opt into summary and skills edits with `tailor_overview`. Saved jobs retain the actual selected blocks.
 
 For reuse, `POST /queue/profiles/{key}/generate` takes a revision, unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server checks the saved revision and confirmation, then copies the stored source and responsibility IDs into the batch. Reuse the request ID after a lost response. `POST /queue/profiles/{key}/delete` requires the current revision and explicit confirmation. The existing `POST /queue/confirmed` route also saves a reusable profile.
 
@@ -215,6 +229,7 @@ Tests run offline, including an end-to-end request with simulated OpenAI respons
 | [candidate.py](astra/candidate.py) | Local extraction, role grouping, confirmation checks and automatic targeting |
 | [layout.py](astra/layout.py) | Section detection, approved blocks, locked text assembly |
 | [model.py](astra/model.py) | Prompts, structured output contracts, API client |
+| [matching.py](astra/matching.py) | Job criteria, evidence tracing and comparison checks |
 | [engine.py](astra/engine.py) | Validation, iteration, score calculation and report |
 | [queue.py](astra/queue.py) | Persistent scheduling, cancellation, recovery, file storage and ZIP exports |
 | [dates.py](astra/dates.py) | Local date folders and legacy export migration |

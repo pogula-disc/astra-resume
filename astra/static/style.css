@@ -136,3 +136,12 @@ dialog .actions{margin-bottom:0}
   .candidateColumn{display:contents}
   #savedOptions{order:3;min-width:0}
 }
+#checks{width:min(700px,94vw);overflow-wrap:anywhere}
+#checkCounts{font-weight:650}
+#checkResult{margin-bottom:20px}
+#checkList h3{margin:24px 0 8px;color:#143b39}
+.criterion{padding:16px 0;border-top:1px solid var(--line)}
+.criterion span{display:block;font-size:14px;font-weight:600}
+.criterion p{margin:6px 0 0;color:var(--dim)}
+.criterion .nextStep{color:#17352e;font-weight:550}
+#evidenceTips{padding:16px;background:#edf6f2;border-radius:10px;overflow-wrap:anywhere}

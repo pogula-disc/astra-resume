@@ -111,17 +111,22 @@ def preview(body: Source):
     return inspect(body.resume)
 
 
+def overview(source):
+    kinds = {row["allowed"] for row in inspect(source)}
+    return sorted(kinds.intersection({"summary", "skills"}))
+
+
 @app.post("/candidate")
 def candidate_details(body: Source):
     source = candidate.prepare(body.resume)
     profile, _ = candidate.extract(source)
-    return dict(**profile, source=source, template=list(files.styled(source)))
+    return dict(**profile, source=source, overview=overview(source), template=list(files.styled(source)))
 
 
 @app.post("/run")
 def tailor(body: Job):
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
-               call=partial(ask, effort=body.effort, model=body.model), single=body.single)
+               call=partial(ask, effort=body.effort, model=body.model), single=body.single, match=body.match)
 
 
 @app.post("/run/live")
@@ -133,7 +138,7 @@ async def live(body: Job):
 
 @app.get("/demo")
 def demo():
-    result = sample.demo(responsibilities_only=True)
+    result = sample.demo(match=True)
     return dict(**result, template=list(files.styled(result["resume"])))
 
 
@@ -186,7 +191,7 @@ async def list_profiles():
 @app.get("/queue/profiles/{key}")
 async def get_profile(key: str):
     data = app.state.queue.profiles.detail(key)
-    return dict(**data, template=list(files.styled(data["source"])))
+    return dict(**data, overview=overview(data["source"]), template=list(files.styled(data["source"])))
 
 
 @app.post("/queue/profiles/draft")

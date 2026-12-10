@@ -174,4 +174,6 @@ class Extraction(unittest.TestCase):
                 self.assertEqual(common["resume"],corrected)
                 self.assertEqual(common["selected"],candidate.extract(corrected)[1])
                 self.assertEqual(common["candidate"],"Alex Morgan")
-                self.assertTrue(all(e["kind"]=="responsibility" for e in c.get("/demo").json()["edits"]))
+                demo = c.get("/demo").json()
+                self.assertEqual({e["kind"] for e in demo["edits"]}, {"responsibility", "skills", "summary"})
+                self.assertEqual(demo["fit"]["items"][-1]["status"], "missing")

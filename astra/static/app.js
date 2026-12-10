@@ -205,6 +205,14 @@ function fillPeople(node, list, first, selectedId) {
   }
   node.value=list.some(p=>p.id===selectedId)?selectedId:"";
 }
+function scopeText(data) {
+  const editable=["client responsibilities"], missing=[];
+  for(const [kind,name] of [["summary","professional summary"],["skills","technical skills"]]){
+    (data.overview.includes(kind)?editable:missing).push(name);
+  }
+  return "Eligible for tailoring · "+editable.join(", ")+". "+
+    (missing.length?"No editable "+missing.join(" or ")+" detected. Put each heading on its own line above the text.":"");
+}
 function drawPerson() {
   const ready=reusable();
   fillPeople($("person"),people,"New candidate",person?.id);
@@ -233,11 +241,12 @@ function drawPerson() {
   $("saveNotice").textContent=editing?"Update the saved profile for "+person.name+". Existing jobs keep their original details.":"Save this candidate under the name shown above.";
   if(ready){
     profile=person;
-    $("counts").textContent="Using "+person.name+" · only client responsibilities can change.";
+    $("counts").textContent="Using "+person.name+". "+scopeText(person);
   }
   count();settings();
 }
 function setPerson(data) {
+  $("evidenceTips").hidden=true;
   clearTimeout(detectTimer);
   person=data;editing=false;profileOnly=false;profile=null;
   $("confirm").checked=false;
@@ -357,7 +366,7 @@ function present(data) {
   }
   facts.append(el("p","Missing or misread details? Correct the source above. The original text in the template is what will be kept.","muted"));
   renderResume($("sourcePreview"),data.template);
-  $("counts").textContent=data.roles.length+" roles found · "+data.count+" responsibility lines eligible for rewriting.";
+  $("counts").textContent=data.roles.length+" roles found · "+data.count+" responsibility lines. "+scopeText(data);
   $("correct").open=!data.name||!data.count;
   count();settings();
 }
@@ -413,9 +422,14 @@ function settings() {
   const remote=processingMode($("processing"),$("mode"));
   $("batchNotice").hidden=!remote;
   const single=$("mode").value==="single", items=postings(), n=items.length;
-  $("roundSettings").hidden=single;
+  const match=$("mode").value==="match";
+  $("roundSettings").hidden=single||match;
+  $("workflowHint").textContent=match?
+    "One request tailors the resume. A second compares it with the source and flags missing evidence and screening questions.":
+    single?"One request writes and checks the draft. No separate requirements check.":
+    "Repeat until all internal scores reach 99, the round limit is reached or no supported fix remains. These scores cannot predict a shortlist.";
   $("model").textContent=$("modelChoice").selectedOptions[0].text+" · "+$("effort").selectedOptions[0].text.split(" · ")[0];
-  const calls=n*(single?1:1+2*Number($("rounds").value));
+  const calls=n*(single?1:match?2:1+2*Number($("rounds").value));
   $("cost").textContent="Up to "+calls+" billable API "+(calls===1?"request":"requests")+" for this batch. "+
     (single?"The model scores its own rewrite. ":"Each rewrite receives a separate review. ")+
     ($("effort").value==="xhigh"?"Choose Low for speed.":"");
@@ -433,7 +447,7 @@ $("run").onclick=()=>task(async()=>{
   if(!reusable())await savePerson();
   const body={postings:postings(),revision:person.revision,
     model:$("modelChoice").value,processing:$("processing").value,
-    single:$("mode").value==="single",effort:$("effort").value,rounds:Number($("rounds").value)};
+    tailor_overview:true,match:$("mode").value==="match",single:$("mode").value==="single",effort:$("effort").value,rounds:Number($("rounds").value)};
   const signature=JSON.stringify([person.id,body]);
   if (!lastSubmission || lastSubmission.signature!==signature) {
     lastSubmission={signature,id:crypto.randomUUID().replaceAll("-","")};
@@ -467,13 +481,27 @@ $("new").onclick=$("addBatch").onclick=()=>task(async()=>{
   screen("inputs");
 });
 function issue(j) {return Boolean(j.warning)||["failed","interrupted"].includes(j.state);}
-function attention(j) {return issue(j)||j.target_met===false;}
+function covered(f) {
+  return Boolean(f&&f.required&&f.shown===f.required&&!f.unchecked);
+}
+function needsCheck(f) {
+  return Boolean(f&&(!covered(f)||f.screening||f.gaps));
+}
+function fitText(f) {
+  const parts=[f.required?f.shown+"/"+f.required+" required items supported":"No explicit minimums identified"];
+  if(f.gaps)parts.push(f.gaps+(f.gaps===1?" core gap":" core gaps"));
+  if(f.screening)parts.push(f.screening+(f.screening===1?" screening check":" screening checks"));
+  if(f.unchecked)parts.push(f.unchecked+(f.unchecked===1?" unverified citation":" unverified citations"));
+  return parts.join("  ·  ");
+}
+function attention(j) {return issue(j)||(j.fit?needsCheck(j.fit):j.target_met===false);}
 function personJobs(){return (board?.jobs||[]).filter(j=>!personChoice||j.profile_id===personChoice);}
 function dayJobs() {return personJobs().filter(j=>!dayChoice||j.day===dayChoice);}
 function batchJobs() {return dayJobs().filter(j=>!batchChoice||j.batch===batchChoice);}
 function visibleJobs() {
   const q=$("search").value.trim().toLowerCase(), filter=$("stateFilter").value;
-  return batchJobs().filter(j=>(!filter||(filter==="issues"?attention(j):filter==="met"?j.target_met===true:filter==="below"?j.target_met===false:j.state===filter)) &&
+  return batchJobs().filter(j=>(!filter||(filter==="covered"?j.state==="done"&&covered(j.fit):
+    filter==="gaps"?j.state==="done"&&needsCheck(j.fit):filter==="issues"?attention(j):filter==="met"?j.target_met===true:filter==="below"?j.target_met===false:j.state===filter)) &&
     [j.stem,j.title,j.client].join(" ").toLowerCase().includes(q));
 }
 function zipJobs() {
@@ -499,26 +527,65 @@ async function action(j,verb) {
   await request("/queue/jobs/"+j.id+"/"+verb,{});
   await poll();
 }
-async function reuse(j){
+async function reuse(j,improve=false){
   const data=await request("/queue/jobs/"+j.id);
   if (($("resume").value||postings().some(p=>p.job||p.title||p.client)) &&
       !confirm("Replace the current input form with this saved source resume?")) return;
   await refreshPeople();
   const linked=people.some(p=>p.id===j.profile_id)?await request("/queue/profiles/"+j.profile_id):null;
-  if(linked?.source===data.common.resume)setPerson(linked);
+  if(linked&&(improve||linked.source===data.common.resume))setPerson(linked);
   else{
     setPerson(null);
     $("resume").value=data.common.resume;
     $("resume").oninput();
   }
-  $("postings").replaceChildren();addCard();
+  $("postings").replaceChildren();addCard(improve?data:{});
   $("modelChoice").value=data.common.model||"gpt-6.2-astra";
   $("processing").value=data.common.processing||"standard";
   $("mode").disabled=false;
-  $("mode").value=data.common.single?"single":"review";
+  $("mode").value=data.common.match?"match":data.common.single?"single":"review";
   $("rounds").value=data.common.rounds;$("effort").value=data.common.effort;
   settings();screen("inputs");
+  if(improve){
+    if(reusable())$("editPerson").onclick();
+    const tips=$("evidenceTips");
+    tips.replaceChildren(el("strong",linked?"Editing the latest saved profile":"Creating a profile from the original source"),
+      el("p","Add verified details under the correct client. The same posting is ready below. Check screening conditions separately."));
+    for(const item of data.result.fit.items){
+      if(item.status!=="shown"&&item.kind!=="screening")tips.append(el("p",item.need+" · "+item.next_step));
+    }
+    tips.hidden=false;
+    tips.scrollIntoView({block:"start"});
+  }
 }
+function checks(fit,j){
+  $("checkJob").textContent=j?j.stem:"Illustrative example";
+  $("checkCounts").textContent=fitText(fit.counts);
+  const list=$("checkList");
+  list.replaceChildren();
+  const labels={shown:"Evidence found",partial:"Partial evidence",missing:"No evidence found",check:"Check citation",confirm:"Confirm separately"};
+  const groups={screening:"Application screening",required:"Required qualifications",duty:"Core responsibilities",preferred:"Preferred qualifications"};
+  for(const [kind,title] of Object.entries(groups)){
+    const items=fit.items.filter(i=>i.kind===kind).sort((a,b)=>(a.status==="shown")-(b.status==="shown"));
+    if(!items.length)continue;
+    list.append(el("h3",title));
+    for(const i of items){
+      const card=el("section","","criterion");
+      card.append(el("strong",i.need),el("span",labels[i.status],i.status==="shown"?"goalMet":"goalMiss"),
+        el("p",i.posting?"Posting · “"+i.posting+"”":"Could not locate this in the posting. Check it manually."));
+      if(i.source&&i.source!==i.evidence)card.append(el("p","Source · “"+i.source+"”"));
+      if(i.evidence)card.append(el("p","Saved resume · “"+i.evidence+"”"));
+      if(i.status!=="shown"&&i.next_step)card.append(el("p",i.next_step,"nextStep"));
+      list.append(card);
+    }
+  }
+  if(!fit.items.length)list.append(el("p","No criteria were identified. Check the full posting manually.","warn"));
+  $("improve").hidden=$("updateHint").hidden=!j;
+  $("improve").onclick=()=>{$("checks").close();task(()=>reuse(j,true));};
+  $("checks").showModal();
+  $("checks").scrollTop=0;
+}
+$("closeChecks").onclick=()=>$("checks").close();
 async function review(j){
   const data=await request("/queue/jobs/"+j.id);
   if (!data.result) throw new Error("This result is unavailable.");
@@ -577,20 +644,20 @@ for(const [dest,source] of [["rerunModel","modelChoice"],["rerunEffort","effort"
 function processingMode(processing,mode) {
   const remote=processing.value==="batch";
   if(remote&&!mode.disabled){mode.dataset.standard=mode.value;mode.value="single";}
-  if(!remote&&mode.disabled)mode.value=mode.dataset.standard||"review";
+  if(!remote&&mode.disabled)mode.value=mode.dataset.standard||"match";
   mode.disabled=remote;
   return remote;
 }
 function rerunOptions(){
   return {model:$("rerunModel").value,effort:$("rerunEffort").value,processing:$("rerunProcessing").value,
-    single:$("rerunMode").value==="single",rounds:Number($("rerunRounds").value)};
+    tailor_overview:true,match:$("rerunMode").value==="match",single:$("rerunMode").value==="single",rounds:Number($("rerunRounds").value)};
 }
 function updateRerun(){
   const batch=processingMode($("rerunProcessing"),$("rerunMode"));
-  const options=rerunOptions(), calls=options.single?1:1+2*options.rounds;
-  $("rerunRoundLabel").hidden=options.single;
+  const options=rerunOptions(), calls=options.single?1:options.match?2:1+2*options.rounds;
+  $("rerunRoundLabel").hidden=options.single||options.match;
   $("rerunBatchNotice").hidden=!batch;
-  $("rerunCost").textContent=options.single?"One paid request with a self-assessed score.":
+  $("rerunCost").textContent=options.match?"Two paid requests. Write a targeted draft and check requirements against both versions.":options.single?"One paid request with a self-assessed score.":
     "Up to "+calls+" paid requests. Stops early if all three scores reach 99 or no supported fixes remain.";
   const rate=rates[options.model], input=Number($("inputCount").value)||4000,output=Number($("outputCount").value)||3000;
   $("rerunEstimate").textContent=rate?"Example cost "+usd((input*rate[0]+output*rate[2])*calls*(batch ? 0.5 : 1)/1e6)+
@@ -604,7 +671,7 @@ function askRerun(j){
   $("rerunEffort").value="xhigh";
   $("rerunProcessing").value="standard";
   $("rerunMode").disabled=false;
-  $("rerunMode").value="review";
+  $("rerunMode").value="match";
   $("rerunRounds").value="3";
   dialogError("rerunError",null);
   updateRerun();
@@ -634,14 +701,15 @@ function jobCard(j) {
     status.append(el("small",[j.calls?"Call "+j.calls+" of up to "+j.maximum:"",j.detail,
       j.characters?j.characters.toLocaleString()+" characters":""].filter(Boolean).join(" · ")));
   }
-  if(j.target_met!=null)status.append(el("small",j.target_met?"All three scores reached 99+":"Below the 99+ target",j.target_met?"goalMet":"goalMiss"));
-  if(j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
-  if(j.previous_id)identity.append(el("small","Rerun · previous version scored "+j.previous_score));
+  if(j.fit)status.append(el("small",fitText(j.fit),needsCheck(j.fit)?"goalMiss":"goalMet"));
+  else if(j.target_met!=null)status.append(el("small",j.target_met?"All three scores reached 99+":"Below the 99+ target",j.target_met?"goalMet":"goalMiss"));
+  if(!j.fit&&j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
+  if(j.previous_id)identity.append(el("small",j.fit?"Rerun":"Rerun · previous version scored "+j.previous_score));
   if(j.warning) status.append(el("small",j.warning,"warningText"));
   const timing=el("div","","jobTime");
   const t=el("strong",duration(j));t.dataset.timer=j.id;
   timing.append(t,el("small",j.score==null?(j.state==="queued"?"Waiting":"Elapsed"):
-    "Score "+j.before+" → "+j.score));
+    "Internal "+j.before+" → "+j.score));
   timing.append(el("small",j.usd==null?"Cost pending or unavailable":"Est. "+usd(j.usd)));
   identity.append(el("small",j.day+" · "+j.model+" · "+(j.processing==="batch"?"OpenAI Batch":"Standard")));
   if(j.remote_id) identity.append(el("small",j.remote_id));
@@ -650,6 +718,10 @@ function jobCard(j) {
     const link=el("a","Open resume","openResume");
     link.href="/assets/view.html#"+j.id;link.target="_blank";link.rel="noopener";
     actions.append(link,button("Review",()=>task(()=>review(j))));
+    if(j.fit)actions.append(button("Check requirements",()=>task(async()=>{
+      const data=await request("/queue/jobs/"+j.id);
+      checks(data.result.fit,j);
+    })));
     actions.append(button("Rerun",()=>askRerun(j)),button("Delete",()=>askDelete(j),"danger"));
     if(j.formats.includes("docx")) actions.append(button("Word",()=>task(()=>getFile(j,"docx"))));
   }else if(j.state==="queued"||j.state==="running"){
@@ -826,9 +898,17 @@ function show(data,j){
   const passed=["Machine","Recruiter","Engineering"].every(k=>data.scores[k]>=99);
   $("kind").textContent=example?"OFFLINE EXAMPLE / ILLUSTRATIVE SCORES":
     data.calibration?"FICTIONAL TEST / DO NOT SUBMIT":passed?data.status.toUpperCase():"DRAFT";
-  $("goal").className=passed?"goalMet":"goalMiss";
-  $("goal").textContent=passed?"Target met on all three scores.":"Below target. Each score needs to reach 99 or higher.";
-  if(j?.previous_id)$("goal").textContent+=" Previous version scored "+j.previous_score+". Different runs can grade differently.";
+  $("diagnostics").open=!data.fit;
+  $("checkResult").hidden=!data.fit;
+  $("checkResult").onclick=()=>checks(data.fit,j);
+  if(data.fit){
+    $("goal").className=needsCheck(data.fit.counts)?"goalMiss":"goalMet";
+    $("goal").textContent=fitText(data.fit.counts);
+  }else{
+    $("goal").className=passed?"goalMet":"goalMiss";
+    $("goal").textContent=passed?"Target met on all three scores.":"Below target. Each score needs to reach 99 or higher.";
+    if(j?.previous_id)$("goal").textContent+=" Previous version scored "+j.previous_score+". Different runs can grade differently.";
+  }
   $("stop").textContent=[data.stop,j?.warning].filter(Boolean).join(" ");
   $("scores").replaceChildren();
   for(const [label,value] of [["Source → result",data.before+" → "+data.after],...Object.entries(data.scores)]){
