@@ -399,11 +399,14 @@ const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
 const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
 const effortNames={low:"Low",medium:"Medium",high:"High",xhigh:"Extra High"};
 const rateFactor={standard:1,fast:2,batch:0.5};
+const testNotice="Fictional grading exercise only. Astra writes new responsibilities, summary and skills from the posting. It can invent projects, tools and metrics and standardize recognized engineering titles. Contact details, Profile, clients, dates and education stay fixed. Test files are separate. Do not submit them.";
+const testHint="Each round writes and grades automatically. No evidence questions. Astra saves the best generated draft, stopping at 100 on all three scores, an unfixable gap or your round limit.";
 function workflowOptions(mode,fixes,rounds){
   const hybrid=mode==="hybrid",match=hybrid||mode==="match";
-  return {hybrid,match,single:mode==="single",refine:match&&fixes,rounds:Number(rounds)};
+  return {hybrid,match,simulation:mode==="simulation",single:mode==="single",refine:match&&fixes,rounds:Number(rounds)};
 }
 function maxCalls(o){
+  if(o.simulation)return 2*o.rounds;
   if(o.single)return 1;
   if(!o.match)return 1+2*o.rounds;
   return 2+Number(o.hybrid)+Number(o.refine);
@@ -412,11 +415,12 @@ function hybridHint(refine){
   return "Sol High maps requirements to client evidence. Astra Extra High writes the draft. Sol High independently reviews and scores it."+
     (refine?" If Sol proposes usable corrections, a fourth request verifies and rescores them.":" Three requests, with no correction round.");
 }
-function setWriter(model,effort,hybrid){
+function setWriter(model,effort,hybrid,simulation=false){
   for(const [field,value] of [[model,"gpt-6.2-astra"],[effort,"xhigh"]]){
-    if(hybrid&&!field.disabled){field.dataset.previous=field.value;field.value=value;}
-    if(!hybrid&&field.disabled)field.value=field.dataset.previous;
-    field.disabled=hybrid;
+    const lock=hybrid||(simulation&&field===model);
+    if(lock&&!field.disabled){field.dataset.previous=field.value;field.value=value;}
+    if(!lock&&field.disabled)field.value=field.dataset.previous;
+    field.disabled=lock;
   }
 }
 function hybridCost(per,n,refine,factor){
@@ -451,10 +455,11 @@ function priceExample(n,options) {
   }
   const soloCalls=hybrid?calls-n:calls;
   for(const m of Object.keys(rates)){
+    if(options.simulation&&m!==model)continue;
     const tr=el("tr");
     const name=m.split("-").at(-1);
     const solo=factor=>(hybrid&&refine?usd(per(m)*2*n*factor)+"–":"")+usd(per(m)*soloCalls*factor);
-    tr.append(el("td",name[0].toUpperCase()+name.slice(1)),priceCell(solo(1)),priceCell(solo(2)),priceCell(usd(per(m)*n*.5)));
+    tr.append(el("td",name[0].toUpperCase()+name.slice(1)),priceCell(solo(1)),priceCell(solo(2)),priceCell(options.simulation?"—":usd(per(m)*n*.5)));
     $("comparison").append(tr);
   }
 }
@@ -465,13 +470,17 @@ function settings() {
   $("fastNotice").hidden=!fast;
   const options=workflowOptions($("mode").value,$("refine").checked,$("rounds").value);
   const {single,match,hybrid,refine}=options,items=postings(),n=items.length;
-  setWriter($("modelChoice"),$("effort"),hybrid);
+  const test=options.simulation;
+  setWriter($("modelChoice"),$("effort"),hybrid,test);
+  $("testNotice").hidden=!test;
+  $("testNotice").textContent=testNotice;
+  $("counts").hidden=test;
   $("speedOptions").hidden=remote||hybrid||(!fast&&$("effort").value==="low");
   $("batchNotice").hidden=!remote;
-  $("demo").textContent=hybrid?"View free Sol + Astra example":"View offline example";
+  $("demo").textContent=test?"View offline Job match example":hybrid?"View free Sol + Astra example":"View offline example";
   $("refineOption").hidden=!match;
   $("roundSettings").hidden=single||match;
-  $("workflowHint").textContent=hybrid?hybridHint(refine):refine?
+  $("workflowHint").textContent=test?testHint:hybrid?hybridHint(refine):refine?
     "The reviewer scores the first draft and writes supported fixes. Only a changed version needs a third request to check the edits and update the scores. Turn this off to stop after two requests.":match?
     "One request tailors the resume. A second compares it with the source and flags missing evidence and screening questions.":
     single?"One request writes and checks the draft. No separate requirements check.":
@@ -482,9 +491,9 @@ function settings() {
     (single?"The model scores its own rewrite. ":hybrid?"You need API access to both models. ":"Each rewrite receives a separate review. ")+
     (fast?"Paid Fast is selected for this submission.":"");
   priceExample(n,options);
-  $("batchSummary").textContent=n+" target "+(n===1?"job":"jobs")+". Example filename · "+
+  $("batchSummary").textContent=n+" target "+(n===1?"job":"jobs")+". Example filename · "+(test?"TEST ONLY - ":"")+
     [profile?.name,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
-  $("run").textContent=(fast?"Queue with paid Fast · ":"Queue ")+n+(n===1?" resume":" resumes")+" · up to "+calls+(calls===1?" call":" calls");
+  $("run").textContent=(test?"Test only · ":"")+(fast?"Queue with paid Fast · ":"Queue ")+n+(n===1?" resume":" resumes")+" · up to "+calls+(calls===1?" call":" calls");
 }
 for(const id of ["mode","refine","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
   count();settings();
@@ -507,6 +516,7 @@ $("run").onclick=()=>task(async()=>{
   const data=await request("/queue/profiles/"+person.id+"/generate",{...body,request_id:lastSubmission.id});
   lastSubmission=null;
   if(body.processing==="fast")$("processing").value="standard";
+  if(body.simulation){$("mode").value="match";settings();}
   $("confirm").checked=false;
   $("postings").replaceChildren();addCard();
   openBoard(data.batch);
@@ -553,8 +563,20 @@ function dayJobs() {return personJobs().filter(j=>!dayChoice||j.day===dayChoice)
 function batchJobs() {return dayJobs().filter(j=>!batchChoice||j.batch===batchChoice);}
 function visibleJobs() {
   const q=$("search").value.trim().toLowerCase(), filter=$("stateFilter").value;
-  return batchJobs().filter(j=>(!filter||(filter==="covered"?j.state==="done"&&covered(j.fit):
-    filter==="gaps"?j.state==="done"&&needsCheck(j.fit):filter==="issues"?attention(j):filter==="met"?j.target_met===true:filter==="below"?j.target_met===false:j.state===filter)) &&
+  function matches(j){
+    switch(filter){
+      case "":return true;
+      case "covered":return j.state==="done"&&covered(j.fit);
+      case "tests":return j.simulation;
+      case "applications":return !j.simulation;
+      case "gaps":return j.state==="done"&&needsCheck(j.fit);
+      case "issues":return attention(j);
+      case "met":return j.target_met===true;
+      case "below":return j.target_met===false;
+      default:return j.state===filter;
+    }
+  }
+  return batchJobs().filter(j=>matches(j)&&
     [j.stem,j.title,j.client,j.hybrid?"Sol + Astra":j.model].join(" ").toLowerCase().includes(q));
 }
 function zipJobs() {
@@ -599,7 +621,7 @@ async function reuse(j,improve=false){
   $("processing").value=data.common.processing==="batch"?"batch":"standard";
   $("mode").disabled=false;
   $("refine").checked=improve||data.common.refine!==false;
-  $("mode").value=data.common.hybrid?"hybrid":data.common.match?"match":data.common.single?"single":"review";
+  $("mode").value=data.common.simulation?"match":data.common.hybrid?"hybrid":data.common.match?"match":data.common.single?"single":"review";
   $("rounds").value=data.common.rounds;$("effort").value=data.common.effort;
   settings();screen("inputs");
   if(improve){
@@ -713,8 +735,13 @@ for(const [dest,source] of [["rerunModel","modelChoice"],["rerunEffort","effort"
   $(dest).replaceChildren(...Array.from($(source).options,o=>o.cloneNode(true)));
   $(dest).onchange=updateRerun;
 }
+$("rerunMode").onchange=()=>{
+  if($("rerunMode").value==="simulation")$("rerunRounds").value="2";
+  updateRerun();
+};
 function processingMode(processing,mode) {
   const remote=processing.value==="batch";
+  processing.querySelector('option[value="batch"]').disabled=mode.value==="simulation"&&!remote;
   if(remote&&!mode.disabled){mode.dataset.standard=mode.value;mode.value="single";}
   if(!remote&&mode.disabled)mode.value=mode.dataset.standard||"match";
   mode.disabled=remote;
@@ -730,16 +757,19 @@ $("rerunLowCostSpeed").onclick=()=>{
 $("rerunRefine").onchange=updateRerun;
 function updateRerun(){
   const batch=processingMode($("rerunProcessing"),$("rerunMode"));
-  setWriter($("rerunModel"),$("rerunEffort"),$("rerunMode").value==="hybrid");
+  const test=$("rerunMode").value==="simulation";
+  setWriter($("rerunModel"),$("rerunEffort"),$("rerunMode").value==="hybrid",test);
+  $("rerunTestNotice").hidden=!test;
+  $("rerunTestNotice").textContent=testNotice;
   const options=rerunOptions(), calls=maxCalls(options);
   $("rerunRefineOption").hidden=!options.match;
   $("rerunRoundLabel").hidden=options.single||options.match;
   const fast=options.processing==="fast";
   $("rerunFastNotice").hidden=!fast;
   $("rerunSpeedOptions").hidden=batch||options.hybrid||(!fast&&options.effort==="low");
-  $("startRerun").textContent=fast?"Queue with paid Fast":"Queue new version";
+  $("startRerun").textContent=test?(fast?"Queue test with paid Fast":"Queue fictional test"):fast?"Queue with paid Fast":"Queue new version";
   $("rerunBatchNotice").hidden=!batch;
-  $("rerunCost").textContent=options.hybrid?hybridHint(options.refine):options.refine?
+  $("rerunCost").textContent=test?testHint+" Up to "+calls+" paid requests.":options.hybrid?hybridHint(options.refine):options.refine?
     "Two requests to write and review. A third checks and rescores any corrections before saving.":options.match?"Two paid requests. Write a targeted draft and check requirements against both versions.":options.single?"One paid request with a self-assessed score.":
     "Up to "+calls+" paid requests. Stops early if all three scores reach 99 or no supported fixes remain.";
   const rate=rates[options.model], input=Number($("inputCount").value),output=Number($("outputCount").value);
@@ -761,9 +791,10 @@ function askRerun(j){
   $("rerunEffort").value="xhigh";
   $("rerunProcessing").value="standard";
   $("rerunMode").disabled=false;
-  $("rerunMode").value="match";
+  for(const option of $("rerunMode").options)option.disabled=Boolean(j.simulation)&&option.value!=="simulation";
+  $("rerunMode").value=j.simulation?"simulation":"match";
   $("rerunRefine").checked=true;
-  $("rerunRounds").value="3";
+  $("rerunRounds").value=j.simulation?"2":"3";
   dialogError("rerunError",null);
   updateRerun();
   $("rerunDialog").showModal();
@@ -826,6 +857,7 @@ function jobCard(j) {
   const card=el("article","","jobRow");
   const main=el("div","","jobMain");
   const identity=el("div");
+  if(j.simulation)identity.append(el("small","FICTIONAL TEST · DO NOT SUBMIT","warningText"));
   identity.append(el("strong",j.title),el("small",j.client||"No client specified","clientName"));
   const status=el("div","","jobState");
   const state={queued:"Queued",running:"Running",done:j.warning?"Check result":"Completed",
@@ -842,9 +874,11 @@ function jobCard(j) {
       j.characters?j.characters.toLocaleString()+" characters":""].filter(Boolean).join(" · ")));
   }
   if(j.fit)status.append(el("small",fitText(j.fit),needsCheck(j.fit)?"goalMiss":"goalMet"));
+  else if(j.simulation&&j.state==="done")status.append(el("small",j.score==null?"Unscored test draft":j.target_met?"All three internal scores reached 100":"Test draft · below 100",j.target_met?"goalMet":"goalMiss"));
   else if(j.target_met!=null)status.append(el("small",j.target_met?"All three scores reached 99+":"Below the 99+ target",j.target_met?"goalMet":"goalMiss"));
   if(j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
-  if(j.previous_id)identity.append(el("small",j.fit?"Rerun":"Rerun · previous version scored "+j.previous_score));
+  if(j.previous_id)identity.append(el("small",j.fit||j.previous_score==null||j.simulation?"Rerun":"Rerun · previous version scored "+j.previous_score));
+  if((j.simulation||j.changed===false)&&j.reason&&!j.warning?.includes(j.reason))status.append(el("small",j.reason));
   if(j.warning) status.append(el("small",j.warning,"warningText"));
   const timing=el("div","","jobTime");
   const t=el("strong",duration(j));t.dataset.timer=j.id;
@@ -886,7 +920,7 @@ function jobCard(j) {
       j.input_tokens.toLocaleString()+" input tokens ("+j.cached_tokens.toLocaleString()+" cached reads, "+
       j.cache_write_tokens.toLocaleString()+" cache writes), "+j.output_tokens.toLocaleString()+" output including reasoning."));
     const priorJob=j.previous_id&&board.jobs.find(v=>v.id===j.previous_id);
-    if(priorJob&&j.state==="done"&&(j.hybrid||priorJob.hybrid))detail.append(compareRerun(j,priorJob));
+    if(priorJob&&!j.simulation&&j.state==="done"&&(j.hybrid||priorJob.hybrid))detail.append(compareRerun(j,priorJob));
     detail.append(timingDetails(j));
     const buttons=el("div","","tools");
     for(const fmt of j.formats) buttons.append(button(formatNames[fmt],()=>task(()=>getFile(j,fmt))));
@@ -1044,6 +1078,7 @@ $("again").onclick=()=>{
 function renderScores(data){
   const host=$("scores");
   host.replaceChildren();
+  if(data.after==null){host.textContent="No verified scores are available for this draft.";return;}
   host.className=data.score_stages?"":"scores";
   if(!data.score_stages){
     // Older results and the other workflows only stored the two overall scores and final breakdown.
@@ -1072,13 +1107,19 @@ function show(data,j){
   $("resultTitle").textContent=j?j.title+(j.client?" · "+j.client:""):"Resume review";
   $("timing").textContent=j?(j.hybrid?"Astra first draft · Sol review · ":"")+usage(j)+" · "+j.stem:"";
   $("again").textContent=j?"Back to dashboard":"Back to inputs";
-  const passed=["Machine","Recruiter","Engineering"].every(k=>data.scores[k]>=99);
+  const passed=["Machine","Recruiter","Engineering"].every(k=>data.scores[k]>=(data.simulation?100:99));
+  $("testReport").hidden=!data.simulation;
+  $("testReport").open=false;
+  $("testText").textContent=data.simulation?data.report:"";
   $("kind").textContent=example?"OFFLINE EXAMPLE / ILLUSTRATIVE SCORES":
     data.calibration?"FICTIONAL TEST / DO NOT SUBMIT":passed?data.status.toUpperCase():"DRAFT";
   $("diagnostics").open=true;
   $("checkResult").hidden=!data.fit;
   $("checkResult").onclick=()=>checks(data.fit,j);
-  if(data.fit){
+  if(data.simulation){
+    $("goal").className=passed?"goalMet":"goalMiss";
+    $("goal").textContent=data.after==null?"Unscored test draft":data.status+" · "+data.after+"/100 · See test results for exact changes and deductions.";
+  }else if(data.fit){
     $("goal").className=needsCheck(data.fit.counts)?"goalMiss":"goalMet";
     $("goal").textContent=fitText(data.fit.counts);
   }else{

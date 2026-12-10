@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS batches (
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY, batch TEXT REFERENCES batches(id), title TEXT, client TEXT,
     description TEXT, stem TEXT, state TEXT, started REAL, ended REAL, info TEXT, result TEXT);
+CREATE TABLE IF NOT EXISTS test_drafts (job TEXT PRIMARY KEY, draft TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS job_state ON jobs(state);
 CREATE INDEX IF NOT EXISTS job_batch ON jobs(batch);
 """
@@ -73,6 +74,7 @@ class Queue:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.tasks = {}
+        self.legacy_reasons = {}
         self.closing = False
         self.unmoved = dates.organize(self.db, self.exports)
         self.profiles = Profiles(self.db)
@@ -83,6 +85,9 @@ class Queue:
         with self.db:
             for row in self.db.execute("SELECT id,info,result FROM jobs WHERE state='running'").fetchall():
                 info = json.loads(row["info"])
+                if info.get("simulation") and not row["result"]:
+                    if self.restore_test(row["id"], info):
+                        continue
                 if row["result"]:
                     # A completed model response was checkpointed before export.
                     self.save(row["id"], info, *documents(json.loads(row["result"])))
@@ -119,7 +124,7 @@ class Queue:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard or Fast for separate review rounds.")
         key = batch.request_id
         # Preserve request fingerprints from before these opt-in flags existed.
-        omit = {k for k in ("match", "refine", "hybrid", "tailor_overview") if not getattr(batch, k)}
+        omit = {k for k in ("match", "refine", "hybrid", "simulation", "tailor_overview") if not getattr(batch, k)}
         payload = batch.model_dump_json(exclude=omit) + (previous["id"] if previous else "")
         digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
@@ -128,7 +133,9 @@ class Queue:
                 raise ValueError("This submission ID already belongs to another batch.")
             return key
         common = batch.model_dump(exclude={"postings", "request_id", "tailor_overview"})
-        if batch.tailor_overview:
+        if batch.simulation:
+            common["calibration"] = True
+        if batch.tailor_overview or batch.simulation:
             overview = {r["id"] for r in inspect(batch.resume) if r["allowed"] in ("summary", "skills")}
             common["selected"] = sorted(overview.union(batch.selected))
         Layout(batch.resume, common["selected"])
@@ -136,6 +143,8 @@ class Queue:
             common["previous"] = previous
         now = time.time()
         folder = dates.new_folder(now, key)
+        if batch.simulation:
+            folder = folder.replace("/", "/TEST-", 1)
         parent = self.exports / folder.split("/")[0]
         if parent.is_symlink():
             raise ValueError("The date folder must be a local directory.")
@@ -148,9 +157,9 @@ class Queue:
             if profile_id:
                 self.profiles.link(key, profile_id, touch=previous is None)
             for posting in batch.postings:
-                stem = filename(batch.candidate, posting, batch.calibration, used)
+                stem = filename(batch.candidate, posting, common["calibration"], used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
-                            effort=batch.effort, hybrid=batch.hybrid, queued_at=now)
+                            effort=batch.effort, hybrid=batch.hybrid, simulation=batch.simulation, queued_at=now)
                 if previous:
                     info.update(previous_id=previous["id"], previous_score=previous["score"])
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
@@ -180,11 +189,19 @@ class Queue:
             item.setdefault("model", MODEL)
             item.setdefault("processing", "standard")
             # Older saved jobs stored only the minimum of the three dimensions.
+            target = 100 if item.get("simulation") else TARGET
             item["target_met"] = None
             if item["state"] == "done" and item.get("score") is not None:
                 scores = item.get("scores")
-                item["target_met"] = (all(scores.get(axis, -1) >= TARGET for axis in AXES)
-                                      if scores else item["score"] >= TARGET)
+                item["target_met"] = (all(scores.get(axis, -1) >= target for axis in AXES)
+                                      if scores else item["score"] >= target)
+            if item.get("changed") is False and not item.get("reason"):
+                # Older jobs only recorded the decision in the full report.
+                key = item["id"]
+                if key not in self.legacy_reasons:
+                    saved = self.db.execute("SELECT result FROM jobs WHERE id=?", (key,)).fetchone()[0]
+                    self.legacy_reasons[key] = json.loads(saved or "{}").get("stop", "")
+                item["reason"] = self.legacy_reasons[key]
             rows.append(item)
         return dict(jobs=rows, profiles=self.profiles.summaries(), target=TARGET, now=time.time(),
                     directory=str(self.exports), unmoved=self.unmoved, **self.settings())
@@ -197,6 +214,7 @@ class Queue:
     def finish(self, key, state, info, message):
         info.update(phase=message, updated=time.time())
         with self.db:
+            self.db.execute("DELETE FROM test_drafts WHERE job=?", (key,))
             self.db.execute("UPDATE jobs SET state=?,ended=?,info=? WHERE id=?",
                             (state, time.time(), json.dumps(info), key))
 
@@ -216,6 +234,15 @@ class Queue:
         if row["state"] != "done" or not row["result"]:
             raise ValueError("Only completed resumes can be rerun.")
         common, result = json.loads(row["common"]), json.loads(row["result"])
+        if settings.simulation and (common.get("simulation") or not result.get("calibration")):
+            # Always start from the confirmed snapshot. Never copy previous fictional claims into a profile.
+            source = common["resume"]
+            _, duties = candidate.extract(source)
+            batch = Batch(**settings.model_dump(), resume=source, candidate=common["candidate"],
+                          selected=duties, postings=[Posting(title=row["title"], client=row["client"],
+                                                             job=row["description"])])
+            return self.submit(batch, previous=dict(id=key, score=result["after"], writing={}),
+                               profile_id=row["profile_id"])
         if common.get("calibration") or result.get("calibration"):
             raise ValueError("For a fictional test, reuse the original source and confirm real candidate details first.")
 
@@ -267,6 +294,7 @@ class Queue:
             raise ValueError("Could not finish removing the exports. Check file permissions and retry deletion.") from exc
         with self.db:
             self.db.execute("DELETE FROM jobs WHERE id=?", (key,))
+            self.legacy_reasons.pop(key, None)
             removed = self.db.execute("""DELETE FROM batches WHERE id=?
                                AND NOT EXISTS (SELECT 1 FROM jobs WHERE batch=?)""",
                             (row["batch"], row["batch"]))
@@ -282,7 +310,8 @@ class Queue:
         common = json.loads(row["common"])
         info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
                     processing=common.get("processing", "standard"), effort=common.get("effort"),
-                    hybrid=common.get("hybrid", False), queued_at=time.time())
+                    hybrid=common.get("hybrid", False), simulation=common.get("simulation", False),
+                    queued_at=time.time())
         for field in ("previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:
                 info[field] = previous[field]
@@ -358,7 +387,7 @@ class Queue:
             cost = pricing.record(info, usage, tier=tier, model=current.get("model") if current else None)
             if current:
                 current["usd"] = cost
-            info.update(phase="Checking evidence and protected lines",
+            info.update(phase="Checking test output" if info.get("simulation") else "Checking evidence and protected lines",
                         characters=data.get("characters", 0), detail="Response received")
         if kind != "receiving":
             info["events"].append([time.time(), info["detail"] if kind in ("connected","accepted") else info["phase"]])
@@ -381,7 +410,21 @@ class Queue:
             job._previous = previous["writing"]
         return job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
 
-    async def complete(self, key, info, result):
+    def checkpoint_test(self, key, result):
+        # Keep interim drafts separate from completed results so cancellation still works.
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO test_drafts VALUES (?,?)", (key, json.dumps(result)))
+
+    def restore_test(self, key, info):
+        row = self.db.execute("SELECT draft FROM test_drafts WHERE job=?", (key,)).fetchone()
+        if not row or self.row(key)["result"]:
+            return False
+        result = json.loads(row["draft"])
+        self.record_result(key, info, result)
+        self.save(key, info, *documents(result))
+        return True
+
+    def record_result(self, key, info, result):
         # Save the validated result before export. Recovery never needs a second paid call.
         self.pause_for_api_error(result["stop"])
         if result["stop"].startswith("Interrupted"):
@@ -390,6 +433,7 @@ class Queue:
             info["warning"] = result["correction_warning"]
         if result.get("coverage_warning"):
             info["warning"] = (info.get("warning", "") + " " + result["coverage_warning"]).strip()
+        info["reason"] = result["stop"]
         if "fit" in result:
             info["fit"] = result["fit"]["counts"]
         if info.get("timings"):
@@ -399,26 +443,36 @@ class Queue:
         with self.db:
             self.db.execute("UPDATE jobs SET result=?,info=? WHERE id=?",
                             (json.dumps(result, ensure_ascii=False), json.dumps(info), key))
+            self.db.execute("DELETE FROM test_drafts WHERE job=?", (key,))
+
+    async def complete(self, key, info, result):
+        self.record_result(key, info, result)
         data, warnings = await asyncio.to_thread(documents, result)
         self.save(key, info, data, warnings)
 
     async def process(self, key):
         info = json.loads(self.row(key)["info"])
         try:
-            result = await progress.execute(self.job(key), lambda kind, **data: self.event(key, info, kind, **data))
+            options = {}
+            if info.get("simulation"):
+                options["checkpoint"] = lambda result: self.checkpoint_test(key, result)
+            result = await progress.execute(self.job(key), lambda kind, **data: self.event(key, info, kind, **data),
+                                            **options)
             await self.complete(key, info, result)
         except (ValueError, ServiceError) as exc:
             self.pause_for_api_error(str(exc))
-            self.finish(key, "failed", info, str(exc))
+            if not self.restore_test(key, info):
+                self.finish(key, "failed", info, str(exc))
         except Exception:
-            self.finish(key, "failed", info, "Local processing failed. Check the input and available disk space.")
+            if not self.restore_test(key, info):
+                self.finish(key, "failed", info, "Local processing failed. Check the input and available disk space.")
 
     def save(self, key, info, data, warnings):
         row = self.row(key)
         folder = self.exports / row["folder"]
         if info.get("warning"):
             warnings.append(info["warning"])
-        if not info.get("changed"):
+        if not info.get("changed") and not info.get("simulation"):
             warnings.append("Original retained. Review the report before using this file.")
         for fmt, content in data.items():
             if fmt in info["formats"]:

@@ -126,7 +126,7 @@ def candidate_details(body: Source):
 def tailor(body: Job):
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
                effort=body.effort, model=body.model, single=body.single, match=body.match,
-               refine=body.refine, hybrid=body.hybrid)
+               refine=body.refine, hybrid=body.hybrid, simulation=body.simulation)
 
 
 @app.post("/run/live")

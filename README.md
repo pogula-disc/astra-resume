@@ -8,6 +8,18 @@ Tailor one resume to **up to 60 job descriptions** with your choice of four mode
 
 Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard and Fast processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
 
+## Write a fictional resume from the job description
+
+For an existing result such as **Original retained**, select **Rerun → Workflow → JD-first · fictional test · aim for 100 → Queue fictional test**. For a new posting choose the same workflow in **Generation settings**. Job match remains the default for applications. The dashboard now shows the recorded decision for older unchanged results when available. Rerunning creates a separate version.
+
+1. **Write from the posting.** Astra receives the fixed outline with empty spaces for the editable content. It can invent projects, responsibilities, tools, scope and metrics for this grading exercise. The writer skips the original editable text and previous job drafts. The grader receives the original for comparison. Recognized engineering titles can become Software Engineer or Senior Software Engineer. Contact details, separate Profile, employers, clients, dates and education stay fixed. Use clear headings and one role per line. Ambiguous or unrecognized text can remain locked.
+2. **Grade and revise automatically.** A separate request scores the source and draft against the posting. The lowest of Machine, Recruiter and Engineering determines the score. Each further round can use the specific deductions to revise the strongest generated draft and grade it again. There are no evidence questions. A low score never switches the test back to the source.
+3. **Set a limit before starting.** One round allows up to two requests per posting. Two rounds allow up to four, including a correction and a fresh review. Choose 1–5 rounds. At two rounds, 60 postings can use 240 requests. Extra High is the default. Lower the effort for a quicker trial. Standard and paid Fast support this workflow. The limit caps requests, while token charges and elapsed time vary.
+4. **Read the result.** The loop ends at 100 on all three dimensions, when no rewrite can resolve the remaining deductions, or at the limit. A draft with fixable gaps stays marked unfinished. Open **Review → Test results and exact changes** or **Download report** for the original score, ranked gaps, keywords, replacement text, quality checks, final scores, residual deductions, rationale and resume. These are internal estimates. A perfect score cannot guarantee employer screening or shortlisting.
+5. **Keep the server running.** You can close the tab. If review fails, the app keeps the best graded test or labels usable ungraded work as a draft. Missing blocks are identified. A restart can recover a saved test draft without making another paid request. An interruption before usable responsibilities arrive can still require a retry.
+
+Use these fictional results only for grading. The dashboard, report, browser warning, dated **TEST-** folder and **TEST ONLY** filenames identify them. Word and PDF use the shared resume template without a test footer. Filter by **Application workflows** before downloading a ZIP for applications. Test reruns stay in test mode. To write an application, start a new job with the confirmed profile. Generated work never updates that profile.
+
 ## Choose a resume for an application
 
 Use **Job match · write, review and improve**, the default for Standard submissions and reruns. A high internal score cannot guarantee an interview. Check the actual posting and application questions before submitting.
@@ -117,7 +129,7 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 - **Rerun** is available on a completed dashboard row and its review page. Choose a model, reasoning effort and processing mode, check the estimated cost and select **Queue new version**. The default rerun uses Astra Extra High with Job match and up to three paid requests. Clear the automatic corrections checkbox to cap Job match at two. Quick and Batch use one.
 - Each rerun gets a new dated batch folder. The previous version remains available under **All batches**. The app shows its score for comparison. Models may grade differently. The source score on a new run comes from reassessing the original.
-- A rerun uses the same job posting, confirmed source and eligible responsibility blocks. Previous bullet wording and fixable gaps guide the writer. The original remains the evidence source. To supply new facts, use **New batch → Edit or replace source**, update the source and confirm it for a new submission. Legacy fictional test runs require this fresh confirmation.
+- An application rerun uses the same job posting, confirmed source and eligible responsibility blocks. Previous bullet wording and fixable gaps guide the writer. The original remains the evidence source. To supply new facts, use **New batch → Edit or replace source**, update the source and confirm it for a new submission. Legacy fictional test runs require this fresh confirmation.
 - **Delete** asks for confirmation before permanently removing a completed version from local history and deleting the files recorded for that version, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. The app leaves other files and folders alone. If a filesystem error interrupts deletion, correct the problem and retry.
 - When the last job in a batch is deleted, the batch copy of its source is removed. Its saved candidate profile remains available. Other batches, including reruns with their own copy of the source and previous writing suggestions, remain independent. Separate downloads, backups, provider records and incurred charges remain. Dashboard cost totals cover retained jobs.
 
@@ -182,13 +194,14 @@ After generation, the dashboard estimates costs from returned usage, including r
 | Sol + Astra | 3–4 | Sol plans and reviews, Astra writes, and Sol checks any changed correction. |
 | Job match (Standard default) | 2–3 | Write, review and propose fixes. Verify and rescore a changed draft before accepting it. |
 | Job match with automatic corrections off | 2 | Write once, compare both versions and check evidence for the posting. |
+| JD-first fictional test | Up to 2, 4, 6, 8 or 10 | Write from the posting, score separately and revise within the chosen limit. |
 | Aim for 99+ | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
 
-Quick mode produces a **draft** with self-assessed scores. All workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. Paid Fast processing is opt-in.
+Quick mode produces a **draft** with self-assessed scores. Application workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. Paid Fast processing is opt-in.
 
 The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. For 60 postings Job match uses up to 180 calls, or 120 with automatic corrections off. Aim for 99+ can use up to 300 calls with two rounds or 420 with three. Token usage varies by workflow. Check your API budget before starting. Each Standard or Fast call has a 15-minute timeout. For both, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
 
-## Use your own resume
+## Use your own resume for applications
 
 1. Paste or upload both documents. Supported inputs include DOCX, text PDFs, UTF-8 TXT and Markdown. Use the [example resume](examples/resume.txt) and [job posting](examples/job.txt) for a first run.
 2. Check the imported text and reading order. Put headings on separate lines. Keep each role, client, date range and responsibility on its own line. Join any PDF lines that split a single bullet. Repair missing content before continuing.
@@ -216,7 +229,7 @@ The model identifies posting requirements and critical terms. In separate review
 
 Each dimension starts at 100. The app subtracts its named deductions. The internal overall score is the **minimum** of machine match, recruiter shortlist strength and engineering credibility. For example, scores of 97, 93 and 95 yield 93. The report includes the original gaps ranked by points, keyword evidence, precise removals and replacements, quality checks, the three scores, residual deductions and the complete resume.
 
-Filter the dashboard by **All scores 99+** to find or ZIP only versions that meet the target. **Below 99** includes any completed job with at least one score of 98 or less. For example, Machine 61, Recruiter 71 and Engineering 47 yield an overall 47.
+Filter the dashboard by **Score target met** or **Below score target**. Application workflows use 99 on every axis. Fictional JD-first tests use 100. For example, Machine 61, Recruiter 71 and Engineering 47 yield an overall 47.
 
 In **Aim for 99+**, the writer prioritizes the weakest dimension. Each changed draft gets a separate assessment against the same checklist. The best validated version wins, with the sum of scores breaking ties. Processing stops when all three scores reach 99, only evidence or structural gaps remain, or the round limit is reached. Below-target versions remain available as drafts. The app can retain the original if no improvement passes. No score is automatically raised to meet the target.
 
@@ -245,7 +258,7 @@ For reuse, `POST /queue/profiles/{key}/generate` takes a revision, unique 32-cha
 
 For a completed job, `POST /queue/jobs/{key}/rerun` takes a fresh request ID and optional model, effort, processing, single and rounds settings. Reuse the same request ID when recovering from a lost reply. `POST /queue/jobs/{key}/delete` requires `{"confirmed":true}`. Both routes require the local header.
 
-Legacy integrations may still submit explicit edit IDs to `POST /queue/batches`. This older interface can edit selected summaries and skills. Direct clients may also use `POST /run/live`, a connection-bound newline-delimited JSON stream that stops on disconnect. Each event has a type and elapsed seconds. Only the final result contains the resume. Legacy `POST /run` returns a single JSON response and retains its iterative default for existing integrations. Both accept `single` (boolean), `effort` (low, medium, high or xhigh), `rounds`, `resume`, `job`, `selected` and `calibration`. Set `single: true` to use one request. Both routes require the local `X-Astra: 1` header.
+Legacy integrations may still submit explicit edit IDs to `POST /queue/batches`. This older interface can edit selected summaries and skills. Direct clients may also use `POST /run/live`, a connection-bound newline-delimited JSON stream that stops on disconnect. Each event has a type and elapsed seconds. Only the final result contains the resume. Legacy `POST /run` returns a single JSON response and retains its iterative default for existing integrations. Both accept `single` (boolean), `effort` (low, medium, high or xhigh), `rounds`, `resume`, `job`, `selected` and `calibration`. Set `single: true` to use one request. For the separate JD-first exercise set `simulation: true`, `single: false` and use Astra with match, hybrid and refine disabled. An ungraded recovery has null before and after scores. Both routes require the local `X-Astra: 1` header.
 
 ```bash
 python -m unittest discover -v

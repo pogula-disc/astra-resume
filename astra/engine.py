@@ -58,9 +58,10 @@ def terms(review, text):
 
 
 def run(source, jd, selected, rounds=3, calibration=False, call=None, *, single=False, match=False, refine=False,
-        hybrid=False, model=MODEL, effort=EFFORT):
+        hybrid=False, simulation=False, model=MODEL, effort=EFFORT):
     """Synchronous compatibility entry point for the sample, tests and JSON clients."""
-    steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine, hybrid=hybrid)
+    steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine, hybrid=hybrid,
+                     simulation=simulation)
     try:
         step = next(steps)
         while True:
@@ -217,11 +218,15 @@ def match_result(source, layout, common, writing, refine, hybrid):
     return result
 
 
-def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False, hybrid=False):
+def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False,
+             hybrid=False, simulation=False, checkpoint=None):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
         raise ValueError("Supply a job description and choose one to five rounds.")
+    if simulation:
+        from .simulation import exercise
+        return (yield from exercise(source, jd, selected, rounds, checkpoint))
     layout = Layout(source, selected)
     original = layout.for_model({})
     common = dict(mode="calibration" if calibration else "real", original=original, jd=jd)
@@ -291,10 +296,20 @@ def workflow(source, jd, selected, rounds, calibration, single, previous=None, *
     return assemble(source, layout, calibration, initial, best, changes, history, stop, status)
 
 
-def assemble(source, layout, calibration, initial, best, changes, history, stop, status):
+def changed_blocks(layout, changes):
+    return [dict(line=i+1, kind=layout.slots[i].kind, before=list(layout.slots[i].original), after=list(lines))
+            for i, lines in sorted(changes.items()) if lines != layout.slots[i].original]
+
+
+def assemble(source, layout, calibration, initial, best, changes, history, stop, status, *, simulation=False):
     final = layout.render(changes)
-    edits = [dict(line=i+1, kind=layout.slots[i].kind, before=list(layout.slots[i].original), after=list(lines))
-             for i, lines in sorted(changes.items()) if lines != layout.slots[i].original]
+    edits = changed_blocks(layout, changes)
+    if simulation:
+        insert_at = {i: anchor+1 for anchor, ids in layout.before.items() for i in ids}
+        for e in edits:
+            if e["line"] <= 0:
+                e["insert_at"] = insert_at[e["line"]-1]
+        edits.sort(key=lambda e: e.get("insert_at", e["line"]))
     result = dict(status=status, stop=stop, history=history, calibration=calibration,
                   before=initial.score, after=best.score, scores=best.scores, resume=final, edits=edits,
                   original_terms=terms(initial, source), final_terms=terms(best, final),
@@ -302,9 +317,11 @@ def assemble(source, layout, calibration, initial, best, changes, history, stop,
     changed = {edit["line"] for edit in edits}
     untouched = [i+1 for i, slot in layout.slots.items()
                  if slot.kind == "responsibility" and i+1 not in changed]
-    if untouched and edits:
+    if untouched and edits and not simulation:
         result["coverage_warning"] = ("Some responsibilities kept their original wording. "
                                       "Check source blocks starting on lines " + ", ".join(map(str, untouched)) + ".")
+    if simulation:
+        result["simulation"] = True
     result["report"] = report(result)
     return result
 
@@ -312,10 +329,17 @@ def assemble(source, layout, calibration, initial, best, changes, history, stop,
 def report(r):
     old, new = r["initial"], r["final"]
     out = [f"1. Current ATS Score: {r['before']}/100", old["explanation"], "", "2. What Is Preventing 100"]
+    closures = CLOSURE
+    if r.get("simulation"):
+        out[0] = out[0].removeprefix("1. ")
+        closures = dict(CLOSURE, evidence="Closable only by implausible fabrication")
     if not old["deductions"]:
         out.append("No material deductions.")
     for d in sorted(old["deductions"], key=lambda d: -d["points"]):
-        out.extend([f"{d['dimension']} (−{d['points']}) · {d['gap']}", "JD evidence · "+d["jd_evidence"],
+        title = f"{d['dimension']} (−{d['points']}) · {d['gap']}"
+        if r.get("simulation"):
+            title = f"Gap · {d['gap']}\nEstimated points lost · {d['points']} ({d['dimension']})"
+        out.extend([title, "JD evidence · "+d["jd_evidence"],
                     "Exact fix · "+d["fix"], "Location · "+d["location"], ""])
     out += ["3. Critical Missing Keywords"]
     for group, label in (("missing", "Missing critical keywords"), ("weak", "Weakly represented keywords"),
@@ -330,11 +354,15 @@ def report(r):
         out.append("")
     out.append("4. Exact Changes to Make")
     for e in r["edits"]:
-        out += [f"Replace {e['kind']} starting at source line {e['line']}", "Remove", *e["before"], "Use", *e["after"], ""]
+        if e["line"] <= 0:
+            out += [f"Add {e['kind']} at source line {e['insert_at']}", *e["after"], ""]
+        else:
+            out += [f"Replace {e['kind']} starting at source line {e['line']}", "Remove", *e["before"], "Use", *e["after"], ""]
     if r.get("coverage_warning"):
         out.append(r["coverage_warning"])
     if not r["edits"]:
-        out.append("Original retained. No changes were selected after scoring.")
+        out.append("Generated wording matches the source." if r.get("simulation") else
+                   "Original retained. No changes were selected after scoring.")
     out += ["", "5. Final Quality Check", new["quality"], "Recruiter scan", new["recruiter_scan"], "Keyword recheck"]
     for t in r["final_terms"]:
         out.append(f"{t['keyword']} | literal {'yes' if t['exact'] else 'no'} | {t['strength']} | {t['evidence']}")
@@ -344,7 +372,7 @@ def report(r):
     out += [f"9. Projected ATS Score After Changes: {r['after']}/100 (lowest dimension)",
             "", "10. Residual Gap Declaration", "Dimension | Points lost | Resolution | Reason and next step"]
     for d in new["deductions"]:
-        out.append(f"{d['dimension']} | {d['points']} | {CLOSURE[d['closure']]} | {d['gap']} · {d['location']} · {d['fix']}")
+        out.append(f"{d['dimension']} | {d['points']} | {closures[d['closure']]} | {d['gap']} · {d['location']} · {d['fix']}")
     if not new["deductions"]:
         out.append("No residual gaps. Score is 100/100.")
     out += ["", "11. Score rationale", new["explanation"], "Internal estimate. Employer screening may differ.",

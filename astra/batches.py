@@ -20,11 +20,15 @@ class Generation(Strict):
     single: bool = True
     match: bool = False
     hybrid: bool = False
+    simulation: bool = False
     refine: bool = False  # Existing requests retain their original call limit.
     effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
     @model_validator(mode="after")
-    def validate_hybrid(self):
+    def validate_workflow(self):
+        if self.simulation and (self.single or self.match or self.hybrid or self.refine or self.model != MODEL
+                                or getattr(self, "processing", None) == "batch"):
+            raise ValueError("JD-first tests require Astra and Standard or Fast processing.")
         if self.hybrid and (not self.match or self.single or self.model != MODEL or self.effort != EFFORT
                             or getattr(self, "processing", None) == "batch" or getattr(self, "calibration", False)):
             raise ValueError("Sol + Astra needs real Job match, Astra Extra High and Standard or Fast processing.")

@@ -24,7 +24,7 @@
 </article>
 <div class="bar filters">
 <div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
-<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">All scores 99+</option><option value="below">Below 99</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
+<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="applications">Application workflows</option><option value="tests">Fictional tests</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">Score target met</option><option value="below">Below score target</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
 <div class="tools"><select id="zipFormat" aria-label="ZIP contents"><option value="docx">Word</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="report">Reports</option><option value="all">All formats</option></select><button id="zip">Download ZIP</button></div>
 </div>
 <p class="muted" id="zipHint"></p>
@@ -69,11 +69,11 @@
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted"></p>
-<details><summary>What stays fixed?</summary><p>Astra can tailor the professional summary, technical skills and responsibilities under each role. Contact details, the separate Profile section, employers, clients, job titles, dates, education and all other sections stay as confirmed. Check imported text for missing details.</p></details>
+<details><summary>What stays fixed for applications?</summary><p>Astra can tailor the professional summary, technical skills and responsibilities under each role. Contact details, the separate Profile section, employers, clients, job titles, dates, education and all other sections stay as confirmed. Check imported text for missing details.</p></details>
 </section>
 <section id="scope" hidden>
 <div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
-<p class="intro">Confirm this source once to save the candidate for future applications. Astra can tailor the professional summary, technical skills and each client’s responsibilities. The separate Profile section and all other details stay fixed.</p>
+<p class="intro">Confirm this source once to save the candidate for future applications. Astra can tailor the professional summary, technical skills and each client’s responsibilities. Application workflows keep the separate Profile section and other confirmed details fixed.</p>
 <div class="review" id="reviewLayout">
 <article>
 <div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
@@ -91,7 +91,8 @@
 <p class="warn" id="fastNotice" hidden>Paid Fast applies to every request in this submission at twice the Standard token rates. It keeps your reasoning setting. Actual speed and access vary. The next submission resets to Standard.</p>
 <p class="warn" id="batchNotice" hidden>Batch uploads a file of requests to OpenAI. Only Quick mode is available. Cancellation applies to the whole submitted group. Wait for an OpenAI batch ID before stopping your server. Reopen the app within 7 days to collect results.</p>
 <label for="mode">Workflow</label>
-<select id="mode"><option value="match" selected>Job match · write, review and improve</option><option value="hybrid">Sol + Astra · plan, write and review</option><option value="single">Quick · one call</option><option value="review">Aim for 99+ · rewrite and rescore</option></select>
+<select id="mode"><option value="match" selected>Job match · write, review and improve</option><option value="simulation">JD-first · fictional test · aim for 100</option><option value="hybrid">Sol + Astra · plan, write and review</option><option value="single">Quick · one call</option><option value="review">Aim for 99+ · rewrite and rescore</option></select>
+<p class="warn" id="testNotice" hidden></p>
 <div id="refineOption"><label class="check"><input id="refine" type="checkbox" checked>
 Apply reviewer fixes and rescore when needed</label></div>
 <label for="modelChoice">Writing model</label>
@@ -130,8 +131,9 @@ Apply reviewer fixes and rescore when needed</label></div>
 <details id="diagnostics" open><summary>Internal scores</summary>
 <div id="scores"></div>
 <p class="muted">The overall score is the lowest of the three internal estimates. Employer screening results can differ.</p></details>
+<details id="testReport" hidden><summary>Test results and exact changes</summary><pre id="testText"></pre></details>
 <div class="actions" id="downloads">
-<button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button>
+<button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Download report</button>
 <button id="rerunResult">Rerun</button><button class="danger" id="deleteResult">Delete</button><button id="again">Back to inputs</button>
 </div>
 <article class="reviewPaper"><div id="preview"></div></article>
@@ -149,13 +151,14 @@ Apply reviewer fixes and rescore when needed</label></div>
 <dialog id="rerunDialog" aria-labelledby="rerunHeading">
 <h2 id="rerunHeading">Rerun this resume</h2>
 <p id="rerunName"></p>
-<p class="muted">A new version will use the same posting and original facts. The previous bullets and gaps guide the rewrite. The professional summary, technical skills and client responsibilities can change. Both versions stay available.</p>
+<p class="muted">Both versions stay available. Application workflows use the original facts and can draw on previous bullets and gaps. JD-first tests start fresh from the same posting and fixed details.</p>
 <div class="grid">
 <label>Processing<select id="rerunProcessing"></select></label>
 <label>Workflow<select id="rerunMode"></select></label>
 <label>Writing model<select id="rerunModel"></select></label>
 <label>Writing effort<select id="rerunEffort"></select></label>
 </div>
+<p class="warn" id="rerunTestNotice" hidden></p>
 <div id="rerunRefineOption"><label class="check"><input id="rerunRefine" type="checkbox" checked>
 Apply reviewer fixes and rescore when needed</label></div>
 <label id="rerunRoundLabel">Maximum rewrite rounds<select id="rerunRounds"></select></label>
