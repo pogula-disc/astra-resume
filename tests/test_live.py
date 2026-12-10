@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from astra import progress
 from astra.engine import run
+from astra.fictional import example_answer
 from astra.model import Reassessment, SinglePass
 from astra.web import app, Job
 from tests.test_engine import SOURCE, IDS, edit, grade
@@ -94,27 +95,30 @@ class Live(unittest.TestCase):
         make = httpx.AsyncClient
         with patch("astra.progress.httpx.AsyncClient", side_effect=lambda **kw: make(
                 transport=httpx.MockTransport(handler), **kw)):
-            response = TestClient(app).post("/run/live", json=job(**options), headers={"X-Astra":"1"})
+            response = TestClient(app).post("/run/live", json=job(fictional=True, **options), headers={"X-Astra":"1"})
         self.assertEqual(response.status_code, 200, response.text[:100])
         return calls, [json.loads(line) for line in response.iter_lines()]
 
     def test_single_stream(self):
-        calls, events = self.post([httpx.Response(200, content=b"".join(frames(answer())))])
+        calls, events = self.post([httpx.Response(200, content=b"".join(frames(example_answer())))])
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0]["stream"])
         self.assertFalse(calls[0]["store"])
-        self.assertEqual(calls[0]["reasoning"]["effort"], "xhigh")
+        self.assertEqual(calls[0]["reasoning"]["effort"], "low")
         self.assertEqual([e["type"] for e in events],
-                         ["started","call","connected","accepted","section","receiving","checking","result"])
+                         ["started","call","connected","accepted","receiving","checking","result"])
         self.assertEqual(events[-2]["tokens"], 321)
         self.assertNotIn("Alex Morgan", str(events[:-1]))
         self.assertEqual(events[-1]["result"]["after"], 95)
 
     def test_multiple_calls(self):
-        replies = [httpx.Response(200, content=b"".join(frames(m))) for m in (grade(14), edit(), grade())]
-        calls, events = self.post(replies, single=False, effort="low")
-        self.assertEqual([c["reasoning"]["effort"] for c in calls], ["low"]*3)
-        self.assertEqual([e["number"] for e in events if e["type"]=="call"], [1,2,3])
+        revised = example_answer()
+        revised.roles[0].bullets.append("Rolled out checkout to Kubernetes with a canary deployment.")
+        revised.review.deductions = []
+        replies = [httpx.Response(200, content=b"".join(frames(m))) for m in (example_answer(), revised)]
+        calls, events = self.post(replies, improve=True, effort="low")
+        self.assertEqual([c["reasoning"]["effort"] for c in calls], ["low"]*2)
+        self.assertEqual([e["number"] for e in events if e["type"]=="call"], [1,2])
         self.assertEqual(events[-1]["result"]["after"], 100)
 
     def test_incomplete_stream(self):

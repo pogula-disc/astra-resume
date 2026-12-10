@@ -162,7 +162,7 @@ class Extraction(unittest.TestCase):
             with TestClient(app,headers={"X-Astra":"1"}) as c:
                 c.post("/queue/settings",json={"paused":True})
                 data=c.post("/candidate",json={"resume":SOURCE}).json()
-                body=dict(submission(),revision=data["revision"])
+                body=dict(submission(),revision=data["revision"],fictional=True)
                 corrected=SOURCE.replace("Northwind","Corrected Company")
                 body["resume"]=corrected
                 self.assertEqual(c.post("/queue/confirmed",json=body).status_code,400)
@@ -175,5 +175,5 @@ class Extraction(unittest.TestCase):
                 self.assertEqual(common["selected"],candidate.extract(corrected)[1])
                 self.assertEqual(common["candidate"],"Alex Morgan")
                 demo = c.get("/demo").json()
-                self.assertEqual({e["kind"] for e in demo["edits"]}, {"responsibility", "skills", "summary"})
-                self.assertEqual(demo["fit"]["items"][-1]["status"], "missing")
+                self.assertTrue(demo["fictional"])
+                self.assertEqual(demo["final"]["terms"][-1]["strength"], "missing")

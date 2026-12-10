@@ -18,7 +18,7 @@ def approve(data, **extra):
 
 
 def generation(data, count=1):
-    return dict(request_id=uuid4().hex, revision=data["revision"],
+    return dict(request_id=uuid4().hex, revision=data["revision"], fictional=True,
                 postings=[dict(title="Developer", job=f"Build APIs {i}") for i in range(count)])
 
 
@@ -133,7 +133,7 @@ class SavedProfiles(unittest.TestCase):
     def test_original_confirmation_route_also_saves_profile(self):
         with self.client() as c:
             c.post("/queue/settings",json={"paused":True})
-            response=c.post("/queue/confirmed",json=submission())
+            response=c.post("/queue/confirmed",json=dict(submission(), fictional=True))
             self.assertEqual(response.status_code,202)
             profile=c.get("/queue/profiles").json()[0]
             self.assertTrue(profile["confirmed"])

@@ -74,16 +74,17 @@ class Web(unittest.TestCase):
         data = example()
         rows = self.client.post("/inspect", json={"resume":data["resume"]}).json()
         data["selected"] = [r["id"] for r in rows if r["selected"]]
-        fixture = demo()
-        edits = [dict(id=e["line"]-1, lines=e["after"], sources=[x["line"]-1 for x in fixture["edits"]]
-                      if e["kind"] != "responsibility" else [e["line"]-1]) for e in fixture["edits"]]
+        from astra.fictional import demo as fictional_demo, example_answer
+        fixture = fictional_demo()
+        data["fictional"] = True
         import httpx, json
         def reply(payload):
             return httpx.Response(200, json={"status":"completed","output":[{"type":"message",
                 "content":[{"type":"output_text","text":json.dumps(payload)}]}]})
         with patch.dict(os.environ, OPENAI_API_KEY="offline-test"), patch("astra.model.httpx.post",
-              side_effect=[reply(fixture["initial"]),reply({"edits":edits}),reply(fixture["final"])]) as post:
+              side_effect=[reply(example_answer().model_dump())]) as post:
             res = self.client.post("/run", json=data)
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.json()["resume"], fixture["resume"])
-            self.assertEqual(post.call_count, 3)
+            self.assertEqual(post.call_count, 1)
+            self.assertEqual(json.loads(post.call_args.kwargs["json"]["input"]), {"posting":data["job"]})

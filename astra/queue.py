@@ -94,6 +94,17 @@ class Queue:
                 elif not info.get("group"):
                     self.finish(row["id"], "interrupted", info, "Server stopped during generation. Retry manually.")
 
+    def retire_old_submissions(self):
+        # Already submitted provider batches can finish. Never send old source-based jobs after upgrade.
+        note = "Previous workflow retired. Choose Rerun to create a fictional test."
+        for key, raw in self.db.execute("SELECT id,info FROM jobs WHERE state='queued'").fetchall():
+            info = json.loads(raw)
+            if not info.get("fictional"):
+                self.finish(key, "interrupted", info, note)
+        for gid, in self.db.execute("SELECT id FROM remote_groups WHERE phase IN ('new','uploaded')").fetchall():
+            if any(not item.get("fictional") for item in self.remote.members(gid).values()):
+                self.remote.end(gid, "interrupted", note)
+
     def has_waiting(self):
         return bool(self.db.execute("SELECT 1 FROM jobs WHERE state='queued' LIMIT 1").fetchone())
 
@@ -124,7 +135,8 @@ class Queue:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard or Fast for separate review rounds.")
         key = batch.request_id
         # Preserve request fingerprints from before these opt-in flags existed.
-        omit = {k for k in ("match", "refine", "hybrid", "simulation", "tailor_overview") if not getattr(batch, k)}
+        flags = ("match", "refine", "hybrid", "simulation", "tailor_overview", "fictional", "keep_details", "improve")
+        omit = {k for k in flags if not getattr(batch, k)}
         payload = batch.model_dump_json(exclude=omit) + (previous["id"] if previous else "")
         digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
@@ -133,17 +145,21 @@ class Queue:
                 raise ValueError("This submission ID already belongs to another batch.")
             return key
         common = batch.model_dump(exclude={"postings", "request_id", "tailor_overview"})
-        if batch.simulation:
+        if batch.simulation or batch.fictional:
             common["calibration"] = True
         if batch.tailor_overview or batch.simulation:
             overview = {r["id"] for r in inspect(batch.resume) if r["allowed"] in ("summary", "skills")}
             common["selected"] = sorted(overview.union(batch.selected))
-        Layout(batch.resume, common["selected"])
+        if not batch.fictional:
+            Layout(batch.resume, common["selected"])
+        elif batch.keep_details:
+            from .fictional import fixed_details
+            fixed_details(batch.resume)
         if previous:
             common["previous"] = previous
         now = time.time()
         folder = dates.new_folder(now, key)
-        if batch.simulation:
+        if batch.simulation or batch.fictional:
             folder = folder.replace("/", "/TEST-", 1)
         parent = self.exports / folder.split("/")[0]
         if parent.is_symlink():
@@ -159,7 +175,8 @@ class Queue:
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, common["calibration"], used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
-                            effort=batch.effort, hybrid=batch.hybrid, simulation=batch.simulation, queued_at=now)
+                            effort=batch.effort, hybrid=batch.hybrid, simulation=batch.simulation or batch.fictional,
+                            fictional=batch.fictional, keep_details=batch.keep_details, queued_at=now)
                 if previous:
                     info.update(previous_id=previous["id"], previous_score=previous["score"])
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
@@ -231,6 +248,18 @@ class Queue:
 
     def rerun(self, key, settings):
         row = self.row(key)
+        if settings.fictional:
+            from .fictional import NAME
+            if row["state"] not in ("done", *RETRYABLE):
+                raise ValueError("Wait until the existing job finishes.")
+            common = json.loads(row["common"])
+            if settings.keep_details and common.get("fictional") and not common.get("keep_details"):
+                raise ValueError("This job has no fixed profile. Select one in New batch.")
+            batch = Batch(**settings.model_dump(), resume=common["resume"] if settings.keep_details else NAME,
+                          candidate=common["candidate"] if settings.keep_details else NAME, selected=[],
+                          postings=[Posting(title=row["title"], client=row["client"], job=row["description"])])
+            return self.submit(batch, previous=dict(id=key, score=json.loads(row["info"]).get("score"), writing={}),
+                               profile_id=row["profile_id"] if settings.keep_details else None)
         if row["state"] != "done" or not row["result"]:
             raise ValueError("Only completed resumes can be rerun.")
         common, result = json.loads(row["common"]), json.loads(row["result"])
@@ -310,7 +339,8 @@ class Queue:
         common = json.loads(row["common"])
         info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
                     processing=common.get("processing", "standard"), effort=common.get("effort"),
-                    hybrid=common.get("hybrid", False), simulation=common.get("simulation", False),
+                    hybrid=common.get("hybrid", False), simulation=common.get("simulation", False) or common.get("fictional", False),
+                    fictional=common.get("fictional", False), keep_details=common.get("keep_details", False),
                     queued_at=time.time())
         for field in ("previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:

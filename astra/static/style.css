@@ -160,3 +160,4 @@ dialog .actions{margin-bottom:0}
 .stageTimes{background:#edf6f2;border-radius:10px;padding:14px 18px;margin:14px 0;font-variant-numeric:tabular-nums}
 .stageTimes div{margin-top:8px}
 .stageTimes small{display:block}
+@media(min-width:781px){.postingOnly .candidateColumn{order:2}}

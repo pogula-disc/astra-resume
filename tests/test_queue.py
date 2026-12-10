@@ -240,16 +240,17 @@ class Durable(unittest.IsolatedAsyncioTestCase):
 
 class API(unittest.TestCase):
     def test_submit_reopen_download(self):
-        async def fake(job,emit):
+        from astra.fictional import demo
+        async def fake(job,emit,**kwargs):
             await asyncio.sleep(.05)
-            return sample.demo()
+            return demo()
         headers={"X-Astra":"1"}
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,ASTRA_HOME=home,OPENAI_API_KEY="test"), \
                 patch.object(progress,"execute",fake):
             with TestClient(app,headers=headers) as c:
                 self.assertEqual(c.get("/queue",headers={"X-Astra":"0"}).status_code,403)
                 self.assertEqual(c.post("/queue/batches",json=payload(61)).status_code,422)
-                res=c.post("/queue/batches",json=payload(2))
+                res=c.post("/queue/batches",json=dict(payload(2),fictional=True))
                 self.assertEqual(res.status_code,202)
                 for _ in range(150):
                     rows=c.get("/queue").json()["jobs"]
@@ -262,11 +263,11 @@ class API(unittest.TestCase):
                 rows=c.get("/queue").json()["jobs"]
                 key=rows[0]["id"]
                 path="/queue/jobs/"+key
-                self.assertEqual(c.get(path).json()["result"]["after"],94)
+                self.assertEqual(c.get(path).json()["result"]["after"],95)
                 self.assertEqual(c.get(path+"/preview",headers={"X-Astra":"0"}).status_code,403)
                 preview=c.get(path+"/preview")
                 self.assertEqual(preview.headers["cache-control"],"no-store")
-                self.assertEqual(preview.json()["resume"],sample.demo()["resume"])
+                self.assertEqual(preview.json()["resume"],demo()["resume"])
                 self.assertNotIn("common",preview.json())
                 self.assertNotIn("report",preview.json())
                 self.assertTrue(c.get(path+"/file/pdf").content.startswith(b"%PDF"))

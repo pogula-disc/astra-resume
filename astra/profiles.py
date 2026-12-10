@@ -109,7 +109,7 @@ class Profiles:
         return key
 
     def save(self, body):
-        facts, selected = candidate.verified(body.resume, body.revision)
+        facts, selected = candidate.verified(body.resume, body.revision, metadata_only=True)
         existing = self.by_revision(body.revision)
         if body.profile_id:
             if not body.previous_revision:

@@ -15,13 +15,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import candidate, files, profiles, sample, progress
-from .batches import Batch, Controls, Job, Rerun, parse_csv
+from . import candidate, files, profiles, fictional, progress
+from .batches import Batch, Controls, Job, JobList, Rerun, parse_csv
 from .queue import Queue, compress
 from .pricing import RATES
 from .engine import run
 from .layout import inspect
-from .model import Strict, ServiceError, MODEL, EFFORT
+from .model import Strict, ServiceError, MODEL
 
 STATIC = Path(__file__).with_name("static")
 load_dotenv(STATIC.parents[1] / ".env")
@@ -31,6 +31,7 @@ load_dotenv(STATIC.parents[1] / ".env")
 async def lifespan(app):
     root = os.getenv("ASTRA_HOME") or Path.home() / "Astra-Resumes"
     queue = app.state.queue = Queue(root)
+    queue.retire_old_submissions()
     if not os.getenv("OPENAI_API_KEY", "").strip() and queue.has_waiting():
         queue.configure(Controls(paused=True))
     queue.pump()
@@ -97,7 +98,7 @@ def index():
 
 @app.get("/settings")
 def settings():
-    return dict(configured=bool(os.getenv("OPENAI_API_KEY", "").strip()), model=MODEL, effort=EFFORT, rates=RATES)
+    return dict(configured=bool(os.getenv("OPENAI_API_KEY", "").strip()), model=MODEL, effort="low", rates=RATES)
 
 
 @app.post("/import/{ext}")
@@ -122,23 +123,36 @@ def candidate_details(body: Source):
     return dict(**profile, source=source, overview=overview(source), template=list(files.styled(source)))
 
 
+class DirectTest(Job):
+    resume: str = Field(default=fictional.NAME, min_length=1, max_length=80000)
+    selected: list[int] = Field(default_factory=list)
+
+
+def require_fictional(body):
+    if not body.fictional:
+        raise ValueError("This version generates fictional tests only. Refresh the dashboard or send fictional=true.")
+
+
 @app.post("/run")
-def tailor(body: Job):
+def tailor(body: DirectTest):
+    require_key()
+    require_fictional(body)
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
                effort=body.effort, model=body.model, single=body.single, match=body.match,
-               refine=body.refine, hybrid=body.hybrid, simulation=body.simulation)
+               refine=body.refine, fictional=True, keep_details=body.keep_details, improve=body.improve)
 
 
 @app.post("/run/live")
-async def live(body: Job):
+async def live(body: DirectTest):
     require_key()
+    require_fictional(body)
     return StreamingResponse(progress.stream(body), media_type="application/x-ndjson",
                              headers={"X-Accel-Buffering": "no"})
 
 
 @app.get("/demo")
-def demo(hybrid: bool = False):
-    result = sample.demo(match=True, hybrid=hybrid)
+def demo():
+    result = fictional.demo()
     return dict(**result, template=list(files.styled(result["resume"])))
 
 
@@ -169,15 +183,30 @@ async def csv_import(request: Request):
     return parse_csv(await request.body())
 
 
+@app.post("/queue/fictional", status_code=202)
+async def from_posting(body: JobList):
+    require_key()
+    require_fictional(body)
+    if body.keep_details:
+        raise ValueError("Select a saved candidate to keep fixed details.")
+    batch = Batch(**body.model_dump(), candidate=fictional.NAME, resume=fictional.NAME, selected=[])
+    return {"batch": app.state.queue.submit(batch)}
+
+
 @app.post("/queue/batches", status_code=202)
 async def enqueue(body: Batch):
     require_key()
+    require_fictional(body)
+    if not body.keep_details:
+        body = body.model_copy(update=dict(candidate=fictional.NAME, resume=fictional.NAME, selected=[]))
     return {"batch": app.state.queue.submit(body)}
 
 
 @app.post("/queue/confirmed", status_code=202)
 async def submit_confirmed(body: candidate.Confirmation):
     require_key()
+    require_fictional(body)
+    body = body.model_copy(update={"keep_details": True})
     queue = app.state.queue
     key = queue.profiles.save(profiles.Save(resume=body.resume, revision=body.revision, confirmed=True))
     return {"batch": queue.submit(body.batch(), profile_id=key), "profile_id": key}
@@ -207,6 +236,8 @@ async def save_profile(body: profiles.Save):
 @app.post("/queue/profiles/{key}/generate", status_code=202)
 async def from_profile(key: str, body: profiles.Generate):
     require_key()
+    require_fictional(body)
+    body = body.model_copy(update={"keep_details": True})
     queue = app.state.queue
     return {"batch": queue.submit(queue.profiles.batch(key, body), profile_id=key)}
 
@@ -259,6 +290,7 @@ async def delete_resume(key: str, body: DeleteResume):
 @app.post("/queue/jobs/{key}/rerun", status_code=202)
 async def rerun(key: str, body: Rerun):
     require_key()
+    require_fictional(body)
     return {"batch": app.state.queue.rerun(key, body)}
 
 
@@ -271,6 +303,8 @@ async def change(key: str, action: Literal["cancel", "retry", "cancel-batch"]):
         queue.cancel(key)
     else:
         require_key()
+        if not queue.job(key).fictional:
+            raise ValueError("Use Rerun to create a new fictional test.")
         queue.retry(key)
     return {"ok": True}
 

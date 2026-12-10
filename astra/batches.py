@@ -21,11 +21,22 @@ class Generation(Strict):
     match: bool = False
     hybrid: bool = False
     simulation: bool = False
+    fictional: bool = False
+    keep_details: bool = False
+    improve: bool = False
     refine: bool = False  # Existing requests retain their original call limit.
     effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
     @model_validator(mode="after")
     def validate_workflow(self):
+        if self.fictional:
+            if self.match or self.hybrid or self.simulation or self.refine:
+                raise ValueError("Refresh the dashboard to use the single fictional generator.")
+            if self.improve and getattr(self, "processing", None) == "batch":
+                raise ValueError("Batch supports one pass. Disable the optional correction.")
+            if "effort" not in self.model_fields_set:
+                self.effort = "low"
+            self.single = True
         if self.simulation and (self.single or self.match or self.hybrid or self.refine or self.model != MODEL
                                 or getattr(self, "processing", None) == "batch"):
             raise ValueError("JD-first tests require Astra and Standard or Fast processing.")

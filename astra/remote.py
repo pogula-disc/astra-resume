@@ -14,7 +14,7 @@ import httpx
 
 from . import pricing
 from .engine import workflow
-from .model import ServiceError, SinglePass, parse, request_parts, check_status
+from .model import ServiceError, parse, request_parts, check_status
 
 API = "https://api.openai.com/v1"
 POLL = 60
@@ -34,7 +34,8 @@ def identifier(value):
 def steps_for(job):
     if not job.single:
         raise ValueError("Batch processing requires Quick mode.")
-    return workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, True, job._previous)
+    return workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, True, job._previous,
+                    fictional=job.fictional, keep_details=job.keep_details)
 
 
 def request_line(key, job):
@@ -52,9 +53,9 @@ def validated(job, body):
     # Reconstruct exactly the same immutable layout and validation path as Standard.
     steps = steps_for(job)
     try:
-        next(steps)
+        _, schema, _, _ = next(steps)
         try:
-            steps.send(parse(SinglePass, body))
+            steps.send(parse(schema, body))
         except StopIteration as finished:
             return finished.value
         raise ValueError("Unexpected follow-up request.")

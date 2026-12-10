@@ -5,7 +5,7 @@
 <title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/app.js"></script>
 </head>
 <body>
-<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Extra High</span></div></header>
+<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Low</span></div></header>
 <main class="wrap">
 <div id="notice" role="status" hidden></div>
 <section id="board" hidden>
@@ -24,7 +24,7 @@
 </article>
 <div class="bar filters">
 <div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
-<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="applications">Application workflows</option><option value="tests">Fictional tests</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">Score target met</option><option value="below">Below score target</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
+<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="applications">Earlier application resumes</option><option value="tests">Fictional tests</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">Score target met</option><option value="below">Below score target</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
 <div class="tools"><select id="zipFormat" aria-label="ZIP contents"><option value="docx">Word</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="report">Reports</option><option value="all">All formats</option></select><button id="zip">Download ZIP</button></div>
 </div>
 <p class="muted" id="zipHint"></p>
@@ -33,11 +33,12 @@
 </section>
 <section id="inputs">
 <div class="eyebrow">01 / NEW BATCH</div>
-<h1>Tailor your resume.</h1>
-<p class="intro">Save each candidate once. Select their name for future applications and add up to 60 job descriptions at a time.</p>
+<h1>Generate a fictional resume</h1>
+<p class="intro">Paste up to 60 job descriptions. Astra writes each resume from scratch and estimates three scores. The target is 100 on all three. These examples are for grading exercises only.</p>
+<label class="check"><input type="checkbox" id="useProfile"> Keep fixed details from a candidate profile</label>
 <div class="grid setup">
 <div class="candidateColumn">
-<article>
+<article id="profilePanel" hidden>
 <div class="bar"><h2><label for="person">Saved candidates</label></h2><button id="newPerson">+ New candidate</button></div>
 <select id="person"><option value="">New candidate</option></select>
 <div id="savedCard" hidden>
@@ -47,9 +48,8 @@
 <div class="tools"><button id="editPerson">Edit or replace source</button><button id="removePerson" class="danger">Delete profile</button></div>
 </div>
 <div id="sourceForm">
-<div class="bar"><h2><label for="resume">Source resume</label></h2><button id="uploadResume">Upload file</button></div>
-<div id="evidenceTips" hidden></div>
-<textarea id="resume" maxlength="80000" placeholder="Paste your resume, including section headings and client details."></textarea>
+<div class="bar"><h2><label for="resume">Fixed details</label></h2><button id="uploadResume">Upload file</button></div>
+<textarea id="resume" maxlength="80000" placeholder="Enter a name, contact details, clients, dates and education. Existing responsibilities are unnecessary."></textarea>
 <small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
 <p id="detected" role="status" class="muted">Your contact, education and work details will be extracted on this computer.</p>
 <div class="tools"><button id="reviewOnly">Review and save profile</button><button id="cancelEdit" hidden>Cancel edit</button></div>
@@ -69,16 +69,16 @@
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted"></p>
-<details><summary>What stays fixed for applications?</summary><p>Astra can tailor the professional summary, technical skills and responsibilities under each role. Contact details, the separate Profile section, employers, clients, job titles, dates, education and all other sections stay as confirmed. Check imported text for missing details.</p></details>
+<details><summary>What does Astra use?</summary><p>By default only the posting and target title are sent. Each fictional resume uses Alex Morgan and a sample email. With fixed details enabled, Astra also receives extracted clients, dates and education. Contact and separate Profile text are inserted locally. The original summary, skills, duties, projects and scores are excluded. Check extracted fields before saving.</p></details>
 </section>
 <section id="scope" hidden>
 <div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
-<p class="intro">Confirm this source once to save the candidate for future applications. Astra can tailor the professional summary, technical skills and each client’s responsibilities. Application workflows keep the separate Profile section and other confirmed details fixed.</p>
+<p class="intro">Confirm the details to keep. Astra invents the summary, skills, engineering titles and responsibilities for each posting. These test files are unsuitable for submission.</p>
 <div class="review" id="reviewLayout">
 <article>
 <div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
 <details id="correct"><summary>Correct missing or inaccurate details</summary>
-<label for="corrections">Edit the source text and refresh the details below. Keep each role, date range and responsibility on separate lines. Use bullets under each role.</label>
+<label for="corrections">Edit the source text and refresh the details below. Use separate lines for each client, role and date range.</label>
 <textarea id="corrections" maxlength="80000"></textarea>
 <button id="refresh" type="button">Update details</button>
 </details>
@@ -89,37 +89,23 @@
 <label for="processing">OpenAI processing</label>
 <select id="processing"><option value="standard">Standard · start now</option><option value="fast">OpenAI Fast · 2× Standard token rates</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
 <p class="warn" id="fastNotice" hidden>Paid Fast applies to every request in this submission at twice the Standard token rates. It keeps your reasoning setting. Actual speed and access vary. The next submission resets to Standard.</p>
-<p class="warn" id="batchNotice" hidden>Batch uploads a file of requests to OpenAI. Only Quick mode is available. Cancellation applies to the whole submitted group. Wait for an OpenAI batch ID before stopping your server. Reopen the app within 7 days to collect results.</p>
-<label for="mode">Workflow</label>
-<select id="mode"><option value="match" selected>Job match · write, review and improve</option><option value="simulation">JD-first · fictional test · aim for 100</option><option value="hybrid">Sol + Astra · plan, write and review</option><option value="single">Quick · one call</option><option value="review">Aim for 99+ · rewrite and rescore</option></select>
-<p class="warn" id="testNotice" hidden></p>
-<div id="refineOption"><label class="check"><input id="refine" type="checkbox" checked>
-Apply reviewer fixes and rescore when needed</label></div>
-<label for="modelChoice">Writing model</label>
-<select id="modelChoice"><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select>
-<label for="effort">Writing effort</label>
-<select id="effort"><option value="low">Low · faster, less reasoning</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh" selected>Extra High · slowest option</option></select>
-<div class="tools speedOptions" id="speedOptions">
-<button id="lowCostSpeed">Use Low at Standard rates</button>
-<small>Keep the same model and checks with less reasoning. Review the result for missed details.</small>
-</div>
-<div id="roundSettings" hidden><label for="rounds">Maximum rewrite rounds</label>
-<select id="rounds"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></div>
-<p id="workflowHint"></p><p class="muted" id="cost"></p>
-<div id="priceBox"><strong id="illustration"></strong><span id="assumptions"></span>
-<details><summary>Compare costs and edit assumptions</summary>
+<p class="warn" id="batchNotice" hidden>Batch is slower and supports one pass. Wait for the provider batch ID before stopping your server.</p>
+<label for="effort">Astra reasoning</label>
+<select id="effort"><option value="low">Low · fastest default</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra High · slowest</option></select>
+<label class="check"><input id="improvePass" type="checkbox"> Allow one more request to fix gaps and rescore</label>
+<p id="workflowHint">One request writes and self-scores the resume. A second pass, if enabled, runs only for fixable gaps or invalid output. The strongest scored draft wins.</p>
+<p id="cost" class="muted"></p>
+<details><summary>Estimate cost</summary>
 <label>Input tokens per request<input id="inputCount" type="number" min="0" max="272000" value="4000"></label>
 <label>Output tokens including reasoning<input id="outputCount" type="number" min="0" max="128000" value="3000"></label>
-<table><thead><tr><th>Model</th><th>Standard</th><th>Fast</th><th>Batch</th></tr></thead><tbody id="comparison"></tbody></table>
-<small>Ranges include the optional correction check. Single prices assume the maximum calls. Examples use global rates with no cache, regional surcharge or tax. Actual output varies. Batch comparisons use Quick mode. <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">Check pricing</a></small>
+<p id="illustration"></p><small>Illustrative token usage at the selected rates. Actual charges vary.</small>
 </details></div>
-</div>
 <div id="approval"><p id="saveNotice"></p>
 <label class="check approval"><input type="checkbox" id="confirm"> I confirm the candidate’s details and want to save this source for future resumes.</label></div>
 <p id="approvalHint" role="status" class="muted"></p>
 <button class="primary" id="saveOnly" hidden disabled>Save candidate profile</button>
 <button class="primary" id="run" disabled>Queue batch →</button>
-<p class="muted" id="generationPrivacy">Generation sends resume text, the target title and job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
+<p class="muted" id="generationPrivacy">Fictional test files are saved separately. Do not submit them.</p>
 </article></div>
 </section>
 <section id="result" hidden>
@@ -131,7 +117,7 @@ Apply reviewer fixes and rescore when needed</label></div>
 <details id="diagnostics" open><summary>Internal scores</summary>
 <div id="scores"></div>
 <p class="muted">The overall score is the lowest of the three internal estimates. Employer screening results can differ.</p></details>
-<details id="testReport" hidden><summary>Test results and exact changes</summary><pre id="testText"></pre></details>
+<details id="testReport" hidden><summary>Test report and deductions</summary><pre id="testText"></pre></details>
 <div class="actions" id="downloads">
 <button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Download report</button>
 <button id="rerunResult">Rerun</button><button class="danger" id="deleteResult">Delete</button><button id="again">Back to inputs</button>
@@ -145,26 +131,18 @@ Apply reviewer fixes and rescore when needed</label></div>
 <p id="checkCounts"></p>
 <small>Check the posting yourself. Astra checks where quotes appear, but can miss requirements or misjudge evidence. Confirm screening answers directly on the application.</small>
 <div id="checkList"></div>
-<p id="updateHint">Have more evidence? Open the latest saved source and this posting. Add only facts you can explain in an interview. You can review and confirm before paying for a new version.</p>
-<button id="improve" class="primary">Update evidence</button>
 </dialog>
 <dialog id="rerunDialog" aria-labelledby="rerunHeading">
 <h2 id="rerunHeading">Rerun this resume</h2>
 <p id="rerunName"></p>
-<p class="muted">Both versions stay available. Application workflows use the original facts and can draw on previous bullets and gaps. JD-first tests start fresh from the same posting and fixed details.</p>
+<p>Generate a new fictional test from this posting. Earlier wording and scores are excluded. Both files stay available.</p>
+<label class="check" id="rerunKeepLabel"><input type="checkbox" id="rerunKeep"> Keep this job’s original contact, Profile, clients, dates and education</label>
 <div class="grid">
 <label>Processing<select id="rerunProcessing"></select></label>
-<label>Workflow<select id="rerunMode"></select></label>
-<label>Writing model<select id="rerunModel"></select></label>
-<label>Writing effort<select id="rerunEffort"></select></label>
+<label>Astra reasoning<select id="rerunEffort"></select></label>
 </div>
-<p class="warn" id="rerunTestNotice" hidden></p>
-<div id="rerunRefineOption"><label class="check"><input id="rerunRefine" type="checkbox" checked>
-Apply reviewer fixes and rescore when needed</label></div>
-<label id="rerunRoundLabel">Maximum rewrite rounds<select id="rerunRounds"></select></label>
-<p class="warn" id="rerunBatchNotice" hidden>Batch uploads a request file to OpenAI. It uses one pass and can take up to 24 hours.</p>
-<p class="warn" id="rerunFastNotice" hidden>Paid Fast applies to every request for this version at twice the Standard token rates. Speed and availability vary.</p>
-<div id="rerunSpeedOptions"><button id="rerunLowCostSpeed">Use Low at Standard rates</button></div>
+<label class="check"><input id="rerunImprove" type="checkbox"> Allow one more request to fix gaps and rescore</label>
+<p class="warn" id="rerunFastNotice" hidden>Paid Fast applies to every request at twice the Standard token rates.</p>
 <p id="rerunCost"></p>
 <small id="rerunEstimate"></small>
 <p id="rerunError" class="warn" role="alert" hidden></p>

@@ -160,11 +160,12 @@ class Versions(unittest.IsolatedAsyncioTestCase):
 
 class VersionAPI(unittest.TestCase):
     def test_confirmation_and_local_request_required(self):
-        async def fake(job, emit):
-            return sample.demo(responsibilities_only=True)
+        async def fake(job, emit, **kwargs):
+            from astra.fictional import demo
+            return demo()
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,ASTRA_HOME=home,OPENAI_API_KEY="offline"), \
                 patch.object(progress,"execute",fake), TestClient(app,headers={"X-Astra":"1"}) as c:
-            c.post("/queue/batches",json=payload())
+            c.post("/queue/batches",json=dict(payload(), fictional=True))
             for _ in range(100):
                 row=c.get("/queue").json()["jobs"][0]
                 if row["state"]=="done":
@@ -175,7 +176,7 @@ class VersionAPI(unittest.TestCase):
             self.assertEqual(c.post(base+"/delete",json={"confirmed":False}).status_code,422)
             self.assertEqual(c.post(base+"/delete",json={"confirmed":True},headers={"X-Astra":"0"}).status_code,403)
             self.assertEqual(c.post(base+"/rerun",json=dict(options(),selected=[0])).status_code,422)
-            self.assertEqual(c.post(base+"/rerun",json=options()).status_code,202)
+            self.assertEqual(c.post(base+"/rerun",json=options(fictional=True)).status_code,202)
             self.assertEqual(c.post(base+"/delete",json={"confirmed":True}).status_code,200)
             self.assertEqual(c.get(base+"/preview").status_code,400)
             self.assertEqual(c.get(base+"/file/pdf").status_code,400)

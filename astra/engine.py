@@ -58,10 +58,10 @@ def terms(review, text):
 
 
 def run(source, jd, selected, rounds=3, calibration=False, call=None, *, single=False, match=False, refine=False,
-        hybrid=False, simulation=False, model=MODEL, effort=EFFORT):
+        hybrid=False, simulation=False, fictional=False, keep_details=False, improve=False, model=MODEL, effort=EFFORT):
     """Synchronous compatibility entry point for the sample, tests and JSON clients."""
     steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine, hybrid=hybrid,
-                     simulation=simulation)
+                     simulation=simulation, fictional=fictional, keep_details=keep_details, improve=improve)
     try:
         step = next(steps)
         while True:
@@ -219,11 +219,14 @@ def match_result(source, layout, common, writing, refine, hybrid):
 
 
 def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False,
-             hybrid=False, simulation=False, checkpoint=None):
+             hybrid=False, simulation=False, checkpoint=None, fictional=False, keep_details=False, improve=False):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
         raise ValueError("Supply a job description and choose one to five rounds.")
+    if fictional:
+        from .fictional import generate
+        return (yield from generate(source, jd, keep_details, improve, checkpoint))
     if simulation:
         from .simulation import exercise
         return (yield from exercise(source, jd, selected, rounds, checkpoint))
