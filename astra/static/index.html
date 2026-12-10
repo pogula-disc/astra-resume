@@ -92,7 +92,7 @@
 <p class="warn" id="batchNotice" hidden>Batch is slower and supports one pass. Wait for the provider batch ID before stopping your server.</p>
 <label for="effort">Astra reasoning</label>
 <select id="effort"><option value="low">Low · fastest default</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra High · slowest</option></select>
-<label class="check"><input id="improvePass" type="checkbox"> Allow one more request to fix gaps and rescore</label>
+<label class="check"><input id="improvePass" type="checkbox"> Allow one additional paid request for corrections or validation issues</label>
 <p id="workflowHint">One request writes and self-scores the resume. A second pass, if enabled, runs only for fixable gaps or invalid output. The strongest scored draft wins.</p>
 <p id="cost" class="muted"></p>
 <details><summary>Estimate cost</summary>
@@ -134,13 +134,13 @@
 <dialog id="rerunDialog" aria-labelledby="rerunHeading">
 <h2 id="rerunHeading">Rerun this resume</h2>
 <p id="rerunName"></p>
-<p>Generate a new resume from this posting. Earlier wording and scores are excluded. Both files stay available.</p>
+<p>Generate a new resume from this posting. Earlier wording and scores are excluded. The original job stays in your history.</p>
 <label class="check" id="rerunKeepLabel"><input type="checkbox" id="rerunKeep"> Keep this job’s original contact, Profile, clients, dates and education</label>
 <div class="grid">
 <label>Processing<select id="rerunProcessing"></select></label>
 <label>Astra reasoning<select id="rerunEffort"></select></label>
 </div>
-<label class="check"><input id="rerunImprove" type="checkbox"> Allow one more request to fix gaps and rescore</label>
+<label class="check"><input id="rerunImprove" type="checkbox"> Allow one additional paid request for corrections or validation issues</label>
 <p class="warn" id="rerunFastNotice" hidden>Paid Fast applies to every request at twice the Standard token rates.</p>
 <p id="rerunCost"></p>
 <small id="rerunEstimate"></small>

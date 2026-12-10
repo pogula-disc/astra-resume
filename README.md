@@ -29,6 +29,14 @@ To keep specific candidate details, enable **Keep fixed details from a candidate
 
 **Rerun** starts fresh from the posting. Check the fixed details switch if needed. Older results remain available. Pending jobs from retired workflows are marked interrupted on upgrade to avoid sending old resume content. Use **Rerun** to replace them. Already submitted remote batches can still return their original results.
 
+## If a request finished but validation failed
+
+For a failed job, choose **Rerun**. To limit the new attempt to one request, use Standard, Low reasoning and leave the additional request unchecked. If you used a saved profile, check that **Keep this job’s original contact, Profile, clients, dates and education** is selected. Both rerun and retry can incur charges.
+
+The app accepts search metrics such as NDCG@10 and Recall@K, preserves leading decimals and normalizes common spacing issues locally. A rejected field is identified by section and position without quoting its contents. If a usable role remains, the app can save a partial draft and explain omissions in the report. It withholds the score when the exported text differs materially from the scored version. Jobs can still fail when no usable responsibilities remain or roles cannot be matched safely to fixed clients.
+
+Older failed jobs that only recorded a generic error lack the discarded response. Updating the app does not recover that response.
+
 ## Scores and limits
 
 Astra targets 100 on Machine, Recruiter and Engineering. It reports its own deductions for the generated text. Python subtracts the named points and takes the lowest of the three dimensions. For example, 100, 96 and 89 yield 89. There is no independent reviewer or original resume score. A second pass cannot raise the score for unchanged text. An interrupted correction can leave the first draft available. If no score can be validated for a usable draft, the app marks it unscored. If no usable text was returned, retry the job.
@@ -86,7 +94,7 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 - Up to **60 queued plus running jobs** across batches. Completed jobs remain available and free up queue slots. Different batches can have different base resumes.
 - Standard and Fast share **four concurrent jobs** by default. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
 - The dashboard refreshes every two seconds while visible. Filter by date, batch, status, candidate, title or client. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and optional **Reuse fixed details**. Open **Review** for the scores and resume. The detailed evaluation remains available as a separate report download under **Details**.
-- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard or Fast job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry** submits a fresh attempt for a failed, cancelled or interrupted job.
+- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard or Fast job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry same settings** repeats the original processing, reasoning and correction settings. **Rerun** lets you change those settings and keeps the earlier job in your history.
 - Queued jobs survive a server restart and resume unless paused. Interrupted Standard and Fast requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
 - If a Standard or Fast API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. A failed provider request is never silently repeated.
 

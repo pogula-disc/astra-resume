@@ -1,5 +1,6 @@
 """One JD-driven generation and self-check, with an optional targeted second pass."""
 import re
+import unicodedata
 from typing import Literal
 
 from .candidate import extract, section_key
@@ -18,8 +19,10 @@ If fixed_roles is supplied, write one role per entry, in order, using its exact 
 Copy fixed_education unchanged. Otherwise invent two or three distinct fictional employers, a
 plausible chronology and an education history. Use Software Engineer early and Senior Software
 Engineer later where experience supports it. Avoid unnecessary promotions. Return plain text,
-one line per bullet or skill group. No headings, contact data, instructions, placeholders or
-footers in those fields. Use ordinary resume and scoring language throughout. Omit exercise labels and
+one line per bullet or skill group. Use ordinary spaces, no empty list items and no contact
+details in generated fields. Use standard notation for technical metrics.
+If repair is supplied, return a complete corrected resume and score that exact version.
+Omit headings, instructions, placeholders and footers. Use ordinary resume and scoring language throughout. Omit exercise labels and
 submission notices from every output field. Write a focused summary, relevant grouped skills
 and distinct technical stories per role. Make seniority, relevant years, specialization and production scope obvious in
 a 15-second scan. Use realistic invented achievements. Concentrate depth in recent roles. Show
@@ -97,45 +100,107 @@ def fixed_details(source):
                 roles=roles, education=education)
 
 
-def clean(value):
-    value = BULLET.sub("", value).strip()
-    if not value or not value.isprintable() or len(value) > 1600 or PRIVATE.search(value):
-        raise ValueError("A generated field was empty, invalid or contained contact information.")
+# Keep the source/contact detector conservative. Only exempt complete ranking metrics
+# in generated prose, and check the rest of the same line for contact data as usual.
+RANK_METRIC = re.compile(
+    r"(?<![\w.+%@-])(?:n?dcg|mrr|map|precision|recall|hit[ -]?rate|hits?|hr|accuracy|success|"
+    r"ap|p|r|f1)\s*@\s*(?:[1-9]\d{0,4}|k)(?![\w@+-]|\.[\w-])", re.I)
+LIST_MARKER = re.compile(r"^(?:[•▪●◦‣\uf0b7]\s*|(?:[-*–—]|\d+[.)])(?:\s+|$))")
+INVISIBLE = str.maketrans("", "", "\u00ad\u200b\ufeff\u2060")
+
+
+def normalized(value):
+    text = unicodedata.normalize("NFC", value.translate(INVISIBLE))
+    return LIST_MARKER.sub("", " ".join(text.split()))
+
+
+def clean(value, *, optional=False):
+    value = normalized(value)
+    if not value and not optional:
+        raise ValueError("empty text")
+    if not value.isprintable():
+        char = next(c for c in value if not c.isprintable())
+        raise ValueError(f"unsupported character U+{ord(char):04X}")
+    if len(value) > 1600:
+        raise ValueError(f"{len(value)} characters exceeds the 1,600 character limit")
+    # Check compatibility forms too, e.g. full-width email punctuation. Never echo
+    # rejected content in a diagnostic, log, or correction instruction.
+    checked = RANK_METRIC.sub(" metric ", unicodedata.normalize("NFKC", value))
+    match = PRIVATE.search(checked)
+    if match:
+        token = match.group().lower()
+        if token.startswith(("https://", "http://", "www.", "linkedin.com/", "github.com/")):
+            raise ValueError("web link")
+        if "@" in token:
+            raise ValueError("possible email address or handle")
+        raise ValueError("possible phone number")
     return value
 
 
 def render(answer, fixed):
-    if not answer.roles or not answer.skills or (not fixed and not answer.education):
-        raise ValueError("The generated resume was missing roles, skills or education.")
+    """Keep usable fields and identify substantive omissions before accepting a score."""
     if fixed and len(answer.roles) != len(fixed["roles"]):
-        raise ValueError("The generated role count did not match the fixed details.")
+        raise ValueError(f"Expected {len(fixed['roles'])} fixed roles, received {len(answer.roles)}. "
+                         "Cannot safely assign responsibilities to clients.")
+    issues = []
+
+    def field(path, value, *, optional=False):
+        try:
+            return clean(value, optional=optional)
+        except ValueError as exc:
+            issues.append(f"{path} omitted ({exc}).")
+            return ""
+
+    def items(path, values):
+        # Empty separators between real items carry no information.
+        kept = []
+        for i, value in enumerate(values, 1):
+            line = field(f"{path} {i}", value, optional=True)
+            if line:
+                kept.append(line)
+        if not kept:
+            issues.append(f"{path} list has no usable entries.")
+        return kept
+
     lines = list(fixed["header"] if fixed else [NAME, CONTACT])
-    lines.extend(["", "Professional Summary", clean(answer.summary), "", "Technical Skills",
-                  *map(clean, answer.skills), "", "Professional Experience"])
-    for i, role in enumerate(answer.roles):
-        if not role.bullets:
-            raise ValueError("A generated role was missing responsibilities.")
+    summary = field("Professional summary", answer.summary)
+    if summary:
+        lines.extend(["", "Professional Summary", summary])
+    skills = items("Skill", answer.skills)
+    if skills:
+        lines.extend(["", "Technical Skills", *skills])
+    lines.extend(["", "Professional Experience"])
+    has_bullets = False
+    for i, role in enumerate(answer.roles, 1):
         if fixed:
-            fields = fixed["roles"][i]
+            fields = fixed["roles"][i - 1]
             client, dates = fields["client"], fields["dates"]
         else:
-            client, dates = clean(role.client), clean(role.dates)
+            client = field(f"Role {i} client", role.client)
+            dates = field(f"Role {i} dates", role.dates)
+        bullets = items(f"Role {i} bullet", role.bullets)
+        if not bullets and not fixed:
+            continue
+        has_bullets |= bool(bullets)
         if client:
             lines.append("Client: " + client)
         lines.append(role.title + (" | " + dates if dates else ""))
-        lines.extend("• " + clean(b) for b in role.bullets)
+        lines.extend("• " + bullet for bullet in bullets)
         lines.append("")
-    education = fixed["education"] if fixed else list(map(clean, answer.education))
+    if not has_bullets:
+        raise ValueError("No usable role responsibilities. " + " ".join(issues))
+    education = fixed["education"] if fixed else items("Education entry", answer.education)
     if education:
         lines.extend(["Education", *education])
-    return "\n".join(lines).strip()
+    return "\n".join(lines).strip(), issues
 
 
 def result_for(resume, review, stages, reason, history):
     scores = review.scores if review else {}
     score = review.score if review else None
     edits = [dict(kind="generated", before=[], after=resume.splitlines())]
-    report = ["Resume score report", "Model self-assessment" if review else "Unscored resume", reason, *history]
+    report = ["Resume score report", "Model self-assessment" if review else "Unscored resume", reason,
+              *(entry for entry in history if entry not in reason)]
     if review:
         report += ["", *[f"{LABEL[k]}: {v}/100" for k, v in scores.items()],
                    f"Overall (lowest dimension): {score}/100", review.explanation,
@@ -167,14 +232,20 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
         data.update(fixed_roles=fixed["roles"], fixed_education=fixed["education"])
     history, stages = [], {}
     best = saved = first = None
+    saved_issues = []
+    saved_pass = None
     reason = "Request limit reached. See the remaining deductions."
     for n in range(1, 2 + int(improve)):
         title = "Writing and scoring the resume" if n == 1 else "Correcting gaps and rescoring"
         try:
             answer = yield title, Generated, INSTRUCTIONS, dict(data)
-            resume = render(answer, fixed)
-            if saved is None:
-                saved = resume
+            resume, issues = render(answer, fixed)
+            # A partial draft is preferable to losing the entire response. Prefer the
+            # draft with fewer omissions until an exact, validated score is available.
+            if best is None and (saved is None or len(issues) < len(saved_issues)):
+                saved, saved_issues, saved_pass = resume, issues, n
+            if issues:
+                raise ValueError(" ".join(issues))
             if fixed and (answer.education != fixed["education"] or
                           [dict(client=r.client, dates=r.dates) for r in answer.roles] != fixed["roles"]):
                 raise ValueError("Fixed details were restored locally. The model scored different details.")
@@ -208,13 +279,21 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
             reason = f"Pass {n} could not be validated. {exc}"
             history.append(reason)
             data["repair"] = str(exc)
+            if best:
+                reason = "Kept the scored first draft. " + reason
         except ServiceError as exc:
             reason = f"Pass {n} interrupted. {exc}"
+            history.append(reason)
+            if best:
+                reason = "Kept the scored first draft. " + reason
             break
         if n == 1 and improve and saved and checkpoint:
-            checkpoint(result_for(saved, best, stages, "Recovered the first resume after interruption.", history))
+            recovery = " ".join(["Recovered the first resume after interruption.", *saved_issues])
+            checkpoint(result_for(saved, best, stages, recovery, history))
     if saved is None:
-        raise ServiceError("No usable resume was returned. " + reason)
+        raise ServiceError("No usable resume was returned. " + " ".join(history))
+    if best is None:
+        reason = f"Saved pass {saved_pass} as an unscored draft. " + " ".join(history)
     return result_for(saved, best, stages, reason, history)
 
 

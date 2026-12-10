@@ -508,8 +508,12 @@ async function getFile(j,fmt){
 }
 async function action(j,verb) {
   if (verb==="cancel-batch"&&!confirm("Cancel this entire OpenAI batch, including its other postings? Completed work may still be charged."))return;
-  if (verb==="retry"&&!confirm(j.processing==="fast"?
-      "Retry with paid Fast at twice the Standard token rates?":"Retry this job? A new API request may incur charges.")) return;
+  if(verb==="retry"){
+    const settings=[effortNames[j.effort],tierNames[j.processing]].filter(Boolean).join(" · ");
+    const paid=j.processing==="fast"?" Paid Fast uses twice the Standard token rates.":"";
+    if(!confirm("Retry with the same settings ("+settings+")? This starts a new billable attempt."+paid+
+                " Choose Rerun instead to change reasoning or limit the number of requests."))return;
+  }
   await request("/queue/jobs/"+j.id+"/"+verb,{});
   await poll();
 }
@@ -715,6 +719,9 @@ function jobCard(j) {
   const state={queued:"Queued",running:"Running",done:j.warning?"Check result":"Completed",
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
   status.append(el("span",state,"pill "+(issue(j)?"issue":j.state)),el("span",j.phase,"phase"));
+  if(j.state==="failed"&&j.phase?.includes("A generated field was empty, invalid or contained contact information.")){
+    status.append(el("small","This older run did not save the rejected text or field name. Rerun starts a new paid attempt and defaults to one request with Low reasoning."));
+  }
   if(j.state==="running"){
     const active=j.timings?.at(-1);
     if(active&&!active.ended){
@@ -756,8 +763,10 @@ function jobCard(j) {
       const remote=Boolean(j.group);
       actions.append(button(remote?"Cancel whole batch":"Cancel",()=>task(()=>action(j,remote?"cancel-batch":"cancel"))));
     }
-  }else if(j.generated)actions.append(button("Retry",()=>task(()=>action(j,"retry"))));
-  else actions.append(button("Rerun",()=>askRerun(j)));
+  }else{
+    actions.append(button("Rerun",()=>askRerun(j)));
+    if(j.generated)actions.append(button("Retry same settings",()=>task(()=>action(j,"retry"))));
+  }
   const toggle=button(expanded.has(j.id)?"Less":"Details",()=>{
     if(expanded.has(j.id))expanded.delete(j.id);else expanded.add(j.id);
     renderBoard();
