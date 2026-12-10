@@ -105,3 +105,18 @@ code,#timing,#resultTitle{overflow-wrap:anywhere}
 .resumeSheet .resume-bullet{padding-left:14pt;text-indent:-14pt}
 .resumeSheet>:not(.resume-body):not(.resume-bullet){break-after:avoid}
 @media print{@page{size:letter;margin:.7in .8in}}
+.reviewPaper{max-width:816px;margin:24px auto;padding:clamp(18px,5vw,68px);border-radius:4px}
+.reviewPaper #preview{margin:0}
+.goalMet,.jobMain .goalMet{color:var(--green);font-weight:650}
+.goalMiss,.jobMain .goalMiss{color:#90530e;font-weight:650}
+button.danger{color:#922e25;border-color:#e1b1aa}
+button.danger:hover{background:#fff0ed}
+dialog{width:min(560px,94vw);max-height:92vh;overflow:auto;color:inherit;background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(18px,4vw,28px);overflow-wrap:anywhere}
+dialog::backdrop{background:#122f3bbb}
+dialog label{display:block;font-size:14px;font-weight:650}
+dialog label[hidden]{display:none}
+dialog .grid{gap:14px}
+dialog .actions{margin-bottom:0}
+#rerunRoundLabel{margin-top:14px}
+#confirmDelete{background:#9b3129;color:white}
+#rerunName,#deleteName{color:var(--dim)}

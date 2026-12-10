@@ -282,9 +282,7 @@ function priceExample(n,single,calls) {
 }
 for(const id of ["inputCount","outputCount"]) $(id).oninput=()=>settings();
 function settings() {
-  const remote=$("processing").value==="batch";
-  if(remote)$("mode").value="single";
-  $("mode").disabled=remote;
+  const remote=processingMode($("processing"),$("mode"));
   $("batchNotice").hidden=!remote;
   const single=$("mode").value==="single", items=postings(), n=items.length;
   $("roundSettings").hidden=single;
@@ -296,7 +294,7 @@ function settings() {
   priceExample(n,single,calls);
   $("batchSummary").textContent=n+" target "+(n===1?"job":"jobs")+". Example filename · "+
     [profile?.name,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
-  $("run").textContent="Queue "+n+(n===1?" resume":" resumes")+" →";
+  $("run").textContent="Queue "+n+(n===1?" resume":" resumes")+" · up to "+calls+(calls===1?" call":" calls");
 }
 for(const id of ["mode","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
   count();settings();
@@ -331,12 +329,13 @@ function openBoard(batch="") {
 }
 $("dashboard").onclick=()=>openBoard();
 $("new").onclick=$("addBatch").onclick=()=>{initial=false;message("");screen("inputs");};
-function attention(j) {return Boolean(j.warning)||["failed","interrupted"].includes(j.state);}
+function issue(j) {return Boolean(j.warning)||["failed","interrupted"].includes(j.state);}
+function attention(j) {return issue(j)||j.target_met===false;}
 function dayJobs() {return (board?.jobs||[]).filter(j=>!dayChoice||j.day===dayChoice);}
 function batchJobs() {return dayJobs().filter(j=>!batchChoice||j.batch===batchChoice);}
 function visibleJobs() {
   const q=$("search").value.trim().toLowerCase(), filter=$("stateFilter").value;
-  return batchJobs().filter(j=>(!filter||(filter==="issues"?attention(j):j.state===filter)) &&
+  return batchJobs().filter(j=>(!filter||(filter==="issues"?attention(j):filter==="met"?j.target_met===true:filter==="below"?j.target_met===false:j.state===filter)) &&
     [j.stem,j.title,j.client].join(" ").toLowerCase().includes(q));
 }
 function zipJobs() {
@@ -371,6 +370,7 @@ async function reuse(j){
   $("postings").replaceChildren();addCard();
   $("modelChoice").value=data.common.model||"gpt-6.2-astra";
   $("processing").value=data.common.processing||"standard";
+  $("mode").disabled=false;
   $("mode").value=data.common.single?"single":"review";
   $("rounds").value=data.common.rounds;$("effort").value=data.common.effort;
   settings();screen("inputs");
@@ -379,10 +379,103 @@ async function review(j){
   const data=await request("/queue/jobs/"+j.id);
   if (!data.result) throw new Error("This result is unavailable.");
   show(data.result,j);
-  $("targetText").textContent=data.job;
-  $("targetSettings").textContent=j.model+" · "+j.processing+" · "+data.common.effort+" · "+
-    (data.common.single?"Quick":"Separate review")+" · "+j.folder;
 }
+let versionJob=null, pendingRerun=null;
+function describe(j) {
+  return j.stem+" · "+j.folder+" · "+j.model+(j.score==null?"":" · Score "+j.score);
+}
+function dialogError(id,error) {
+  $(id).hidden=!error;
+  $(id).textContent=error?.message||"";
+}
+async function submitDialog(dialog,errorId,action) {
+  if(busy)return;
+  busy=true;
+  dialog.inert=true;
+  dialogError(errorId,null);
+  try{
+    await action();
+    dialog.close();
+  }catch(e){dialogError(errorId,e);}
+  finally{dialog.inert=false;busy=false;}
+}
+for(const dialog of [$("deleteDialog"),$("rerunDialog")]){
+  dialog.oncancel=e=>{if(busy)e.preventDefault();};
+}
+function askDelete(j) {
+  versionJob=j;
+  $("deleteName").textContent=describe(j);
+  dialogError("deleteError",null);
+  $("deleteDialog").showModal();
+}
+$("cancelDelete").onclick=()=>$("deleteDialog").close();
+$("confirmDelete").onclick=()=>submitDialog($("deleteDialog"),"deleteError",async()=>{
+  const key=versionJob.id;
+  await request("/queue/jobs/"+key+"/delete",{confirmed:true});
+  expanded.delete(key);
+  if(saved?.id===key){
+    saved=result=null;
+    $("preview").replaceChildren();
+    $("resultTitle").textContent=$("timing").textContent=$("stop").textContent="";
+  }
+  screen("board");
+  board.jobs=board.jobs.filter(j=>j.id!==key);
+  renderBoard();
+  await poll();
+  message("Resume deleted from the dashboard and local exports.");
+});
+
+for(const [dest,source] of [["rerunModel","modelChoice"],["rerunEffort","effort"],
+  ["rerunProcessing","processing"],["rerunMode","mode"],["rerunRounds","rounds"]]){
+  $(dest).replaceChildren(...Array.from($(source).options,o=>o.cloneNode(true)));
+  $(dest).onchange=updateRerun;
+}
+function processingMode(processing,mode) {
+  const remote=processing.value==="batch";
+  if(remote&&!mode.disabled){mode.dataset.standard=mode.value;mode.value="single";}
+  if(!remote&&mode.disabled)mode.value=mode.dataset.standard||"review";
+  mode.disabled=remote;
+  return remote;
+}
+function rerunOptions(){
+  return {model:$("rerunModel").value,effort:$("rerunEffort").value,processing:$("rerunProcessing").value,
+    single:$("rerunMode").value==="single",rounds:Number($("rerunRounds").value)};
+}
+function updateRerun(){
+  const batch=processingMode($("rerunProcessing"),$("rerunMode"));
+  const options=rerunOptions(), calls=options.single?1:1+2*options.rounds;
+  $("rerunRoundLabel").hidden=options.single;
+  $("rerunBatchNotice").hidden=!batch;
+  $("rerunCost").textContent=options.single?"One paid request with a self-assessed score.":
+    "Up to "+calls+" paid requests. Stops early if all three scores reach 99 or no supported fixes remain.";
+  const rate=rates[options.model], input=Number($("inputCount").value)||4000,output=Number($("outputCount").value)||3000;
+  $("rerunEstimate").textContent=rate?"Example cost "+usd((input*rate[0]+output*rate[2])*calls*(batch ? 0.5 : 1)/1e6)+
+    " for all "+calls+" requests at "+input.toLocaleString()+" input and "+output.toLocaleString()+
+    " output tokens each. Actual usage varies.":"Actual charges depend on token usage.";
+}
+function askRerun(j){
+  versionJob=j;
+  $("rerunName").textContent=describe(j);
+  $("rerunModel").value="gpt-6.2-astra";
+  $("rerunEffort").value="xhigh";
+  $("rerunProcessing").value="standard";
+  $("rerunMode").disabled=false;
+  $("rerunMode").value="review";
+  $("rerunRounds").value="3";
+  dialogError("rerunError",null);
+  updateRerun();
+  $("rerunDialog").showModal();
+}
+$("cancelRerun").onclick=()=>$("rerunDialog").close();
+$("startRerun").onclick=()=>submitDialog($("rerunDialog"),"rerunError",async()=>{
+  const options=rerunOptions(),key=versionJob.id,signature=JSON.stringify([key,options]);
+  if(pendingRerun?.signature!==signature)pendingRerun={signature,id:crypto.randomUUID().replaceAll("-","")};
+  const data=await request("/queue/jobs/"+key+"/rerun",{...options,request_id:pendingRerun.id});
+  pendingRerun=null;
+  openBoard(data.batch);
+});
+$("rerunResult").onclick=()=>askRerun(saved);
+$("deleteResult").onclick=()=>askDelete(saved);
 function jobCard(j) {
   const card=el("article","","jobRow");
   const main=el("div","","jobMain");
@@ -391,12 +484,15 @@ function jobCard(j) {
   const status=el("div","","jobState");
   const state={queued:"Queued",running:"Running",done:j.warning?"Check result":"Completed",
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
-  status.append(el("span",state,"pill "+(attention(j)?"issue":j.state)),el("span",j.phase,"phase"));
+  status.append(el("span",state,"pill "+(issue(j)?"issue":j.state)),el("span",j.phase,"phase"));
   if(j.state==="running"){
     const p=el("progress");p.setAttribute("aria-label",j.phase);status.append(p);
     status.append(el("small",[j.calls?"Call "+j.calls+" of up to "+j.maximum:"",j.detail,
       j.characters?j.characters.toLocaleString()+" characters":""].filter(Boolean).join(" · ")));
   }
+  if(j.target_met!=null)status.append(el("small",j.target_met?"All three scores reached 99+":"Below the 99+ target",j.target_met?"goalMet":"goalMiss"));
+  if(j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
+  if(j.previous_id)identity.append(el("small","Rerun · previous version scored "+j.previous_score));
   if(j.warning) status.append(el("small",j.warning,"warningText"));
   const timing=el("div","","jobTime");
   const t=el("strong",duration(j));t.dataset.timer=j.id;
@@ -410,6 +506,7 @@ function jobCard(j) {
     const link=el("a","Open resume","openResume");
     link.href="/assets/view.html#"+j.id;link.target="_blank";link.rel="noopener";
     actions.append(link,button("Review",()=>task(()=>review(j))));
+    actions.append(button("Rerun",()=>askRerun(j)),button("Delete",()=>askDelete(j),"danger"));
     if(j.formats.includes("docx")) actions.append(button("Word",()=>task(()=>getFile(j,"docx"))));
   }else if(j.state==="queued"||j.state==="running"){
     if(j.phase!=="Saving files"&&!j.cancelling) {
@@ -558,7 +655,7 @@ setInterval(()=>{
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view==="board")poll();});
 request("/settings").then(s=>{
   rates=s.rates||{};settings();
-  $("key").textContent=s.configured?"API key configured. Import and line review are local.":
+  $("key").textContent=s.configured?"API key configured. Import and candidate confirmation are local.":
     "For live generation, set OPENAI_API_KEY in .env and restart. You can still view saved results.";
 }).catch(e=>message(e.message));
 poll();
@@ -570,24 +667,22 @@ $("again").onclick=()=>{
 };
 function show(data,j){
   result=data;saved=j;example=!j;
-  $("targetDetails").hidden=!j;$("targetDetails").open=false;
+  $("rerunResult").hidden=$("deleteResult").hidden=!j;
   $("resultTitle").textContent=j?j.title+(j.client?" · "+j.client:""):"Resume review";
   $("timing").textContent=j?usage(j)+" · "+j.stem:"";
   $("again").textContent=j?"Back to dashboard":"Back to inputs";
+  const passed=["Machine","Recruiter","Engineering"].every(k=>data.scores[k]>=99);
   $("kind").textContent=example?"OFFLINE EXAMPLE / ILLUSTRATIVE SCORES":
-    data.calibration?"FICTIONAL TEST / DO NOT SUBMIT":data.status.toUpperCase();
+    data.calibration?"FICTIONAL TEST / DO NOT SUBMIT":passed?data.status.toUpperCase():"DRAFT";
+  $("goal").className=passed?"goalMet":"goalMiss";
+  $("goal").textContent=passed?"Target met on all three scores.":"Below target. Each score needs to reach 99 or higher.";
+  if(j?.previous_id)$("goal").textContent+=" Previous version scored "+j.previous_score+". Different runs can grade differently.";
   $("stop").textContent=[data.stop,j?.warning].filter(Boolean).join(" ");
   $("scores").replaceChildren();
-  for(const [label,value] of [["Original → projected",data.before+" → "+data.after],...Object.entries(data.scores)]){
+  for(const [label,value] of [["Source → result",data.before+" → "+data.after],...Object.entries(data.scores)]){
     const box=el("div",label,"score");box.append(el("b",value));$("scores").append(box);
   }
-  renderResume($("preview"),data.template);$("reason").textContent=data.final.explanation;$("report").textContent=data.report;
-  $("gaps").replaceChildren();
-  for(const gap of data.final.deductions)$("gaps").append(el("p",gap.dimension+" −"+gap.points+" · "+gap.gap+" "+gap.fix));
-  if(!data.final.deductions.length)$("gaps").textContent="No residual gaps in this evaluation.";
-  $("changes").replaceChildren();$("changeCount").textContent=data.edits.length+" changed blocks";
-  for(const edit of data.edits)$("changes").append(el("h3","Line "+edit.line+" · "+edit.kind),
-    el("del",edit.before.join("\n")),el("ins",edit.after.join("\n")));
+  renderResume($("preview"),data.template);
   screen("result");
 }
 document.querySelectorAll("[data-download]").forEach(b=>b.onclick=()=>task(async()=>{

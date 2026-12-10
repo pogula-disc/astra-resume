@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator
 
 from .model import EFFORT, MODEL, Strict
 from .pricing import ModelName, Processing
@@ -14,16 +14,26 @@ LIMIT = 60
 EMPTY = {"", "-", "none", "null", "unknown", "n/a", "na", "not specified", "not provided", "confidential"}
 
 
-class Options(Strict):
+class Generation(Strict):
     model: ModelName = MODEL
-    resume: str = Field(min_length=1, max_length=80000)
     rounds: int = Field(default=3, ge=1, le=5)
-    calibration: bool = False
     single: bool = True
     effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
 
+class Rerun(Generation):
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    processing: Processing = "standard"
+    single: bool = False
+
+
+class Options(Generation):
+    resume: str = Field(min_length=1, max_length=80000)
+    calibration: bool = False
+
+
 class Job(Options):
+    _previous: dict | None = PrivateAttr(default=None)
     selected: list[int]
     job: str = Field(min_length=1, max_length=45000)
     single: bool = False  # Existing direct API callers use separate review rounds.

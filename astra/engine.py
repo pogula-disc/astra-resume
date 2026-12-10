@@ -1,7 +1,7 @@
 """Bounded rewrite loop. The model never supplies the final document or a score."""
 import re
 from .layout import Layout, BULLET, protected
-from .model import GRADE, WRITE, QUICK, SinglePass, Review, Revision, ServiceError, ask
+from .model import TARGET, GRADE, WRITE, QUICK, SinglePass, Review, Revision, ServiceError, ask
 
 NUM = re.compile(r"(?<!\w)\d[\d,]*(?:\.\d+)?(?:%|[kKmMbB]\b|\+)?")
 CLOSURE = {"rewrite": "Closable by rewriting", "evidence": "Needs new evidence or implausible fabrication",
@@ -96,7 +96,7 @@ def single_result(source, jd, layout, calibration, answer):
                     ["One call with self-assessment. No separate reviewer pass."], stop, "Draft")
 
 
-def workflow(source, jd, selected, rounds, calibration, single):
+def workflow(source, jd, selected, rounds, calibration, single, previous=None):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
@@ -104,8 +104,9 @@ def workflow(source, jd, selected, rounds, calibration, single):
     layout = Layout(source, selected)
     original = layout.for_model({})
     common = dict(mode="calibration" if calibration else "real", original=original, jd=jd)
+    writing = dict(common, previous_draft=previous) if previous else common
     if single:
-        answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, common)
+        answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, writing)
         return single_result(source, jd, layout, calibration, answer)
     initial = yield ("Scoring your original resume", Review, GRADE, common)
     initial.validate_review()
@@ -115,20 +116,18 @@ def workflow(source, jd, selected, rounds, calibration, single):
     history, rejection = [], ""
     stop = "Round limit reached."
     for n in range(1, rounds + 1):
-        if best.score == 100:
-            stop = "All three internal scores reached 100."
-            break
-        if not best.needs_rewrite:
-            stop = "The reviewer found no remaining fix within the permitted edits."
+        if best.score >= TARGET or not best.needs_rewrite:
             break
         try:
-            data = dict(common, review=feedback.model_dump(), last_rejection=rejection)
-            if working:
-                data["candidate"] = layout.for_model(working)
-            revision = yield (f"Rewriting selected lines · round {n}", Revision,
+            priorities = sorted(best.scores, key=best.scores.get)
+            data = dict(writing, review=best.model_dump(), last_rejection=rejection,
+                        prioritize_dimensions=priorities)
+            if changes:
+                data["candidate"] = layout.for_model(changes)
+            revision = yield (f"Improving {priorities[0]} · round {n} of {rounds} · best {best.score}", Revision,
                               WRITE + "\nIf candidate is absent, revise original.", data)
-            proposal = apply(layout, working, revision, calibration, jd)
-            if layout.render(proposal) == layout.render(working):
+            proposal = apply(layout, changes, revision, calibration, jd)
+            if layout.render(proposal) == layout.render(changes):
                 history.append(f"Round {n} proposed no change.")
                 rejection = "No change. Address the remaining rewrite deductions if possible."
                 continue
@@ -139,21 +138,27 @@ def workflow(source, jd, selected, rounds, calibration, single):
                 rejection = "Remove unsupported claims. " + " ".join(review.unsupported_new_claims)
                 history.append(f"Round {n} rejected. " + rejection)
                 continue
-            working, feedback, rejection = proposal, review, ""
             history.append(f"Round {n} scored {review.score}/100.")
             if review.rank > best.rank or (review.rank == best.rank and not changes):
                 best, changes = review, proposal
+                rejection = ""
+            else:
+                rejection = ("The previous attempt did not improve the best ranking. Try a different "
+                             "supported revision and avoid these issues: " +
+                             " | ".join(d.gap for d in review.deductions[:5]))
         except ValueError as exc:
             rejection = str(exc)
             history.append(f"Round {n} rejected. {rejection}")
         except ServiceError as exc:
             stop = f"Interrupted. {exc}"
             break
-    if best.score == 100:
-        stop = "All three internal scores reached 100."
+    if best.score >= TARGET:
+        stop = "All three internal scores reached the 99+ target."
     elif not best.needs_rewrite:
-        stop = "Only evidence or fixed qualifications limit this version."
-    status = "Draft" if best.needs_rewrite else "Reviewed"
+        stop = "Further improvement needs more verified evidence or a change to a fixed qualification."
+    elif stop == "Round limit reached.":
+        stop = "Round limit reached. The best validated version was kept."
+    status = "Reviewed" if best.score >= TARGET else "Draft"
     return assemble(source, layout, calibration, initial, best, changes, history, stop, status)
 
 

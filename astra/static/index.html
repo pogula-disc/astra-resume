@@ -24,7 +24,7 @@
 </article>
 <div class="bar filters">
 <div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
-<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
+<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="met">All scores 99+</option><option value="below">Below 99</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
 <div class="tools"><select id="zipFormat" aria-label="ZIP contents"><option value="docx">Word</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="report">Reports</option><option value="all">All formats</option></select><button id="zip">Download ZIP</button></div>
 </div>
 <p class="muted" id="zipHint"></p>
@@ -75,12 +75,12 @@
 <select id="processing"><option value="standard">Standard · start now</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
 <p class="warn" id="batchNotice" hidden>Batch uploads a file of requests to OpenAI. Only Quick mode is available. Cancellation applies to the whole submitted group. Wait for an OpenAI batch ID before stopping your server. Reopen the app within 7 days to collect results.</p>
 <label for="mode">Workflow</label>
-<select id="mode"><option value="single">Quick · one call</option><option value="review">Separate review rounds</option></select>
+<select id="mode"><option value="single">Quick · one call</option><option value="review" selected>Aim for 99+ · rewrite and rescore</option></select>
 <label for="effort">Reasoning effort</label>
 <select id="effort"><option value="low">Low · fastest option</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh" selected>Extra High · slowest option</option></select>
 <div id="roundSettings" hidden><label for="rounds">Maximum rewrite rounds</label>
-<select id="rounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
-<p class="muted" id="cost"></p>
+<select id="rounds"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></div>
+<p>Target <strong>99 or higher in all three scores</strong>. Review rounds stop at the target, when no supported fix remains, or at your limit. Quick and Batch use one pass.</p><p class="muted" id="cost"></p>
 <div id="priceBox"><strong id="illustration"></strong><span id="assumptions"></span>
 <details><summary>Compare costs and edit assumptions</summary>
 <label>Input tokens per request<input id="inputCount" type="number" min="0" max="272000" value="4000"></label>
@@ -99,13 +99,38 @@
 <p id="stop" class="intro"></p>
 <p id="timing"></p>
 <div id="scores" class="scores"></div>
-<p class="muted">The projection uses the lowest of the three scores. Each is an internal estimate. Verify all claims before applying.</p>
-<div class="actions" id="downloads"><button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Full report</button><button id="again">Back to inputs</button></div>
-<div class="grid results"><article><h2>Resume preview</h2><div id="preview"></div></article>
-<article><h2>Review notes</h2><p id="reason"></p><h3>Remaining deductions</h3><div id="gaps"></div>
-<details id="targetDetails"><summary>Target posting and settings</summary><p id="targetSettings"></p><pre id="targetText"></pre></details>
-<details open><summary id="changeCount"></summary><div id="changes"></div></details>
-<details><summary>Read full evaluation</summary><pre id="report"></pre></details></article></div>
+<p id="goal" role="status"></p>
+<p class="muted">The overall score is the lowest of the three internal estimates. Employer screening results can differ.</p>
+<div class="actions" id="downloads">
+<button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button>
+<button id="rerunResult">Rerun</button><button class="danger" id="deleteResult">Delete</button><button id="again">Back to inputs</button>
+</div>
+<article class="reviewPaper"><div id="preview"></div></article>
 </section>
 </main>
+<dialog id="rerunDialog" aria-labelledby="rerunHeading">
+<h2 id="rerunHeading">Rerun this resume</h2>
+<p id="rerunName"></p>
+<p class="muted">A new version will use the same posting and original facts. The previous bullets and gaps guide the rewrite. Only client responsibilities can change. Both versions stay available.</p>
+<div class="grid">
+<label>Model<select id="rerunModel"></select></label>
+<label>Reasoning<select id="rerunEffort"></select></label>
+<label>Processing<select id="rerunProcessing"></select></label>
+<label>Workflow<select id="rerunMode"></select></label>
+</div>
+<label id="rerunRoundLabel">Maximum rewrite rounds<select id="rerunRounds"></select></label>
+<p class="warn" id="rerunBatchNotice" hidden>Batch uploads a request file to OpenAI. It uses one pass and can take up to 24 hours.</p>
+<p id="rerunCost"></p>
+<small id="rerunEstimate"></small>
+<p id="rerunError" class="warn" role="alert" hidden></p>
+<div class="actions"><button id="startRerun" class="primary">Queue new version</button><button id="cancelRerun">Cancel</button></div>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteHeading">
+<h2 id="deleteHeading">Delete this resume permanently?</h2>
+<p id="deleteName"></p>
+<p>This removes the dashboard entry and its saved Word, PDF, text and report files, including edits at those paths. Its cost drops out of dashboard totals. This cannot be undone.</p>
+<p class="muted">Other versions, separate downloads, provider records and earlier charges are unaffected.</p>
+<p id="deleteError" class="warn" role="alert" hidden></p>
+<div class="actions"><button id="cancelDelete" autofocus>Keep resume</button><button class="danger" id="confirmDelete">Delete permanently</button></div>
+</dialog>
 </body></html>

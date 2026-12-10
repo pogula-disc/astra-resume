@@ -17,7 +17,7 @@ from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import candidate, files, sample, progress
-from .batches import Batch, Controls, Job, parse_csv
+from .batches import Batch, Controls, Job, Rerun, parse_csv
 from .queue import Queue, compress
 from .pricing import RATES
 from .engine import run
@@ -202,6 +202,22 @@ async def saved_preview(key: str):
     return dict(stem=row["stem"], formats=info["formats"], warning=info["warning"],
                 resume=result["resume"], template=list(files.styled(result["resume"])),
                 calibration=result.get("calibration", False))
+
+
+class DeleteResume(Strict):
+    confirmed: Literal[True]
+
+
+@app.post("/queue/jobs/{key}/delete")
+async def delete_resume(key: str, body: DeleteResume):
+    app.state.queue.delete(key)
+    return {"ok": True}
+
+
+@app.post("/queue/jobs/{key}/rerun", status_code=202)
+async def rerun(key: str, body: Rerun):
+    require_key()
+    return {"batch": app.state.queue.rerun(key, body)}
 
 
 @app.post("/queue/jobs/{key}/{action}")

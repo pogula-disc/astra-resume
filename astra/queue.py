@@ -11,11 +11,11 @@ import threading
 from uuid import uuid4
 import zipfile
 
-from . import files, progress, dates, pricing
+from . import candidate, files, progress, dates, pricing
 from .remote import RemoteBatches
-from .batches import LIMIT, Job, filename
-from .layout import Layout
-from .model import MODEL, ServiceError
+from .batches import LIMIT, Batch, Job, Posting, filename
+from .layout import Layout, PRIVATE
+from .model import AXES, MODEL, TARGET, ServiceError
 
 PDF_LOCK = threading.Lock()
 ACTIVE = ("queued", "running")
@@ -108,11 +108,12 @@ class Queue:
         if active + count > LIMIT:
             raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
 
-    def submit(self, batch):
+    def submit(self, batch, *, previous=None):
         if batch.processing == "batch" and not batch.single:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard for separate review rounds.")
         key = batch.request_id
-        digest = hashlib.sha256(batch.model_dump_json().encode()).hexdigest()
+        payload = batch.model_dump_json() + (previous["id"] if previous else "")
+        digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
         if existing:
             if existing[0] != digest:
@@ -120,6 +121,8 @@ class Queue:
             return key
         Layout(batch.resume, batch.selected)
         common = batch.model_dump(exclude={"postings", "request_id"})
+        if previous:
+            common["previous"] = previous
         now = time.time()
         folder = dates.new_folder(now, key)
         parent = self.exports / folder.split("/")[0]
@@ -133,10 +136,13 @@ class Queue:
                             (key, now, digest, json.dumps(common), folder))
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, batch.calibration, used)
+                info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing)
+                if previous:
+                    info.update(previous_id=previous["id"], previous_score=previous["score"])
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
                                    VALUES (?,?,?,?,?,?,'queued',?)""",
                                 (uuid4().hex, key, posting.title, posting.client, posting.job, stem,
-                                 json.dumps(dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing))))
+                                 json.dumps(info)))
         self.pump()
         return key
 
@@ -157,8 +163,14 @@ class Queue:
             item["day"] = item["folder"][:10]
             item.setdefault("model", MODEL)
             item.setdefault("processing", "standard")
+            # Older saved jobs stored only the minimum of the three dimensions.
+            item["target_met"] = None
+            if item["state"] == "done" and item.get("score") is not None:
+                scores = item.get("scores")
+                item["target_met"] = (all(scores.get(axis, -1) >= TARGET for axis in AXES)
+                                      if scores else item["score"] >= TARGET)
             rows.append(item)
-        return dict(jobs=rows, now=time.time(), directory=str(self.exports), unmoved=self.unmoved, **self.settings())
+        return dict(jobs=rows, target=TARGET, now=time.time(), directory=str(self.exports), unmoved=self.unmoved, **self.settings())
 
     def update(self, key, info):
         info["updated"] = time.time()
@@ -182,6 +194,65 @@ class Queue:
             self.tasks[key].cancel()
         self.pump()
 
+    def rerun(self, key, settings):
+        row = self.row(key)
+        if row["state"] != "done" or not row["result"]:
+            raise ValueError("Only completed resumes can be rerun.")
+        common, result = json.loads(row["common"]), json.loads(row["result"])
+        if common.get("calibration") or result.get("calibration"):
+            raise ValueError("For a fictional test, reuse the original source and confirm real candidate details first.")
+
+        # Older submissions could edit summaries or skills. Never expand their permissions.
+        source = common["resume"]
+        _, duties = candidate.extract(source)
+        selected = sorted(set(duties).intersection(common["selected"]))
+        if not selected:
+            raise ValueError("No confirmed responsibilities were found. Use Reuse source resume and check the role headings.")
+        layout = Layout(source, selected)
+        edits = {e["line"]-1: e for e in result["edits"] if e["kind"] == "responsibility"}
+        # Earlier wording and deductions guide the writer only. The original supplies all evidence.
+        prior = dict(
+            bullets=[dict(id=i, lines=[PRIVATE.sub("[contact]", s) for s in edits[i]["after"]])
+                     for i in layout.slots if i in edits],
+            gaps=[dict(dimension=d["dimension"], gap=PRIVATE.sub("[contact]", d["gap"])[:450])
+                  for d in sorted(result["final"]["deductions"], key=lambda d: -d["points"])
+                  if d["closure"] == "rewrite"][:12],
+        )
+        batch = Batch(**settings.model_dump(), resume=source, candidate=common["candidate"],
+                      selected=selected, postings=[Posting(title=row["title"], client=row["client"],
+                                                          job=row["description"])])
+        return self.submit(batch, previous=dict(id=key, score=result["after"], writing=prior))
+
+    def delete(self, key):
+        row = self.row(key)
+        if row["state"] != "done":
+            raise ValueError("Only completed resumes can be deleted.")
+        # Preflight every tracked path. Never recursively remove a shared batch or date directory.
+        folder = self.exports / row["folder"]
+        if (not folder.is_relative_to(self.exports) or folder == self.exports
+                or ".." in folder.parts or Path(row["stem"]).name != row["stem"]):
+            raise ValueError("Invalid saved export path.")
+        paths = []
+        try:
+            for fmt in json.loads(row["info"])["formats"]:
+                if fmt not in SUFFIX:
+                    raise ValueError("Unknown saved format.")
+                parent = folder / "reports" if fmt == "report" else folder
+                path = parent / (row["stem"] + SUFFIX[fmt])
+                if (parent.resolve() != parent or path.is_symlink()
+                        or (path.exists() and not path.is_file())):
+                    raise ValueError("An export path was replaced or redirected. Check the saved folder before deleting.")
+                paths.append(path)
+            for path in paths:
+                path.unlink(missing_ok=True)
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("Could not finish removing the exports. Check file permissions and retry deletion.") from exc
+        with self.db:
+            self.db.execute("DELETE FROM jobs WHERE id=?", (key,))
+            self.db.execute("""DELETE FROM batches WHERE id=?
+                               AND NOT EXISTS (SELECT 1 FROM jobs WHERE batch=?)""",
+                            (row["batch"], row["batch"]))
+
     def retry(self, key):
         row = self.row(key)
         if row["state"] not in RETRYABLE:
@@ -191,7 +262,7 @@ class Queue:
         common = json.loads(row["common"])
         info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
                     processing=common.get("processing", "standard"))
-        for field in ("tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
+        for field in ("previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:
                 info[field] = previous[field]
         info["prior_calls"] = previous.get("prior_calls", 0) + previous.get("calls", 0)
@@ -265,7 +336,10 @@ class Queue:
         common = json.loads(row["common"])
         common.pop("candidate")
         common.pop("processing", None)
+        previous = common.pop("previous", None)
         job = Job(job=row["description"], **common)
+        if previous:
+            job._previous = previous["writing"]
         return job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
 
     async def complete(self, key, info, result):
@@ -275,7 +349,7 @@ class Queue:
             info["warning"] = result["stop"]
         if result.get("coverage_warning"):
             info["warning"] = (info.get("warning", "") + " " + result["coverage_warning"]).strip()
-        info.update(phase="Saving files", detail="", score=result["after"], before=result["before"],
+        info.update(phase="Saving files", detail="", score=result["after"], before=result["before"], scores=result["scores"],
                     changed=bool(result["edits"]), updated=time.time())
         with self.db:
             self.db.execute("UPDATE jobs SET result=?,info=? WHERE id=?",

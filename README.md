@@ -1,6 +1,6 @@
 # Astra Resume
 
-Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Review the proposed changes for each client, see what still costs points, and download a clean Word document, PDF, plain text or a separate evaluation report.
+Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Check your three scores, rerun a saved resume with another model and download a clean Word document, PDF, plain text or a separate evaluation report.
 
 **One template, one confirmation per batch.** Review the extracted candidate details once. Only responsibilities under each client are eligible for rewriting. The dashboard preserves your confirmed summary, skills, profile and other facts.
 
@@ -8,7 +8,7 @@ Tailor one resume to **up to 60 job descriptions** with your choice of four mode
 
 Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
 
-The app aims for 100/100 on its own rubric. Employers use different screening systems. A perfect internal score cannot guarantee an external score or an interview.
+The target is **99 or higher on all three internal scores**. Standard dashboard submissions now default to two rewrite rounds, which can use up to five paid requests per posting. Choose Quick for one request. Scores depend on the job and verified evidence. Employer screening systems can grade differently.
 
 ## Start on macOS or Linux
 
@@ -59,11 +59,19 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 - Up to **60 queued plus running jobs** across batches. Completed jobs remain available and free up queue slots. Different batches can have different base resumes.
 - Standard processing defaults to **four concurrent jobs**. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
-- The dashboard refreshes every two seconds while visible. Filter by date, batch, status, candidate, title or client. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and **Reuse source resume**. Open **Review** to see the posting, chosen settings, score, precise changes and remaining deductions.
+- The dashboard refreshes every two seconds while visible. Filter by date, batch, status, candidate, title or client. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and **Reuse source resume**. Open **Review** for the scores and resume. The detailed evaluation remains available as a separate report download under **Details**.
 - **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry** submits a fresh attempt for a failed, cancelled or interrupted job.
 - Queued jobs survive a server restart and resume unless paused. Interrupted Standard model requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
 - If a Standard API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. There are no automatic billable retries.
-- Completed means the review finished. Check **Needs attention** for errors, incomplete exports or unchanged originals. Review every result before applying.
+- Completed means the review finished. Check **Needs attention** for scores below target, errors, incomplete exports or unchanged originals. Review every result before applying.
+
+### Rerun and delete
+
+- **Rerun** is available on a completed dashboard row and its review page. Choose a model, reasoning effort and processing mode, check the estimated cost and select **Queue new version**. The default rerun uses Astra Extra High with up to three rewrite rounds, or seven paid requests. Lower-cost options include fewer rounds, Quick and Batch.
+- Each rerun gets a new dated batch folder. The previous version remains available under **All batches**. The app shows its score for comparison. Models may grade differently. The source score on a new run comes from reassessing the original.
+- A rerun uses the same job posting, confirmed source and eligible responsibility blocks. Previous bullet wording and fixable gaps guide the writer. The original remains the evidence source. To supply new facts, use **Details → Reuse source resume**, update the source and confirm it for a new submission. Legacy fictional test runs require this fresh confirmation.
+- **Delete** asks for confirmation before permanently removing a completed version from local history and deleting the files recorded for that version, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. The app leaves other files and folders alone. If a filesystem error interrupts deletion, correct the problem and retry.
+- When the last job in a batch is deleted, its shared source record is removed. Other batches, including reruns with their own copy of the source and previous writing suggestions, remain independent. Separate downloads, backups, provider records and incurred charges remain. Dashboard cost totals cover retained jobs.
 
 ### Files and downloads
 
@@ -118,12 +126,12 @@ After generation, the dashboard estimates costs from returned usage, including r
 | Browser settings | API calls | What happens |
 | --- | ---: | --- |
 | Quick + Low | 1 | Fastest option. The model rewrites and scores in one response with less reasoning. |
-| Quick + Extra High (default) | 1 | Same workflow with more reasoning. Can still take several minutes. |
-| Separate review rounds | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
+| Quick + Extra High | 1 | Same workflow with more reasoning. Can still take several minutes. |
+| Aim for 99+ (Standard default) | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
 
 Quick mode produces a **draft** with self-assessed scores. Both workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. No paid priority processing is enabled.
 
-The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. Three separate rewrite rounds can use up to 420 calls for that batch. Check your API budget before starting. Each Standard call has a 15-minute timeout. For Standard, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
+The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. With 60 postings the default two rounds can use up to 300 calls. Three rounds can use up to 420. Check your API budget before starting. Each Standard call has a 15-minute timeout. For Standard, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
 
 ## Use your own resume
 
@@ -152,7 +160,9 @@ The initial assessment extracts JD requirements and critical terms. In separate 
 
 Each dimension starts at 100. The app subtracts its named deductions. The projection is the **minimum** of machine match, recruiter shortlist strength and engineering credibility. For example, scores of 97, 93 and 95 yield 93. The report includes the original gaps ranked by points, keyword evidence, precise removals and replacements, quality checks, the three scores, residual deductions and the complete resume.
 
-In separate review mode the best reviewed version wins, with the sum of scores breaking ties. A perfect score or only evidence and structural gaps ends the loop. If fixable deductions remain at the round limit, the output is a **draft**. A rejected change cannot improve the score. The app can retain the original when nothing better passes. Model judgments can vary.
+Filter the dashboard by **All scores 99+** to find or ZIP only versions that meet the target. **Below 99** includes any completed job with at least one score of 98 or less. For example, Machine 61, Recruiter 71 and Engineering 47 yield an overall 47.
+
+In **Aim for 99+**, the writer prioritizes the weakest dimension. Each changed draft gets a separate assessment against the same checklist. The best validated version wins, with the sum of scores breaking ties. Processing stops when all three scores reach 99, only evidence or structural gaps remain, or the round limit is reached. Below-target versions remain available as drafts. The app can retain the original if no improvement passes. No score is automatically raised to meet the target.
 
 Normal mode instructs the writer to use only supplied facts. Checks reject unsupported new numeric tokens, long copied JD phrases, invalid source references, cross-block responsibility citations and claims flagged by the reviewer. These checks cannot prove factual accuracy. Verify every bullet, especially technology, ownership, dates and metrics.
 
@@ -160,7 +170,7 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 ## API usage and privacy
 
 - The [Responses API](https://developers.openai.com/api/docs/models/gpt-6.2-astra) receives the selected model (default `gpt-6.2-astra`), your chosen reasoning effort (default `xhigh`), strict JSON schemas and `store=false`. No silent model substitution. Your API project needs access and billing.
-- The browser defaults to one billable call per posting. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
+- The default Standard workflow can use five billable calls per posting. Quick and Batch use one. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
 - Submitted resumes, postings, detected edit targets, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears the dashboard and pending queue. Exported files are separate.
 - Override the local data directory with `ASTRA_HOME` in `.env` before starting. Switching folders opens a separate history. Keep this directory outside the public repository. Only one server may own a data directory at a time.
 - Import, candidate confirmation, example and exports require no OpenAI call. Live runs send the job posting and resume text, including locked context. Common email, URL and phone patterns in the resume are masked on the model copy. Names, employers, addresses and other sensitive details may remain. Only use material you are authorized to send. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
@@ -170,6 +180,8 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 ## Development
 
 The browser calls `POST /candidate` locally for extracted facts, the normalized source, a template preview and a revision digest. It submits `POST /queue/confirmed` with that source, the revision, `confirmed: true`, a unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server rechecks the revision and derives responsibility IDs. This route rejects supplied edit IDs and fictional mode. Reusing an ID with the same payload returns the existing batch. It polls `GET /queue` for summaries and fetches full reviews on demand. Queue endpoints require the local `X-Astra: 1` header. Closing a tab does not cancel these server-owned tasks.
+
+For a completed job, `POST /queue/jobs/{key}/rerun` takes a fresh request ID and optional model, effort, processing, single and rounds settings. Reuse the same request ID when recovering from a lost reply. `POST /queue/jobs/{key}/delete` requires `{"confirmed":true}`. Both routes require the local header.
 
 Legacy integrations may still submit explicit edit IDs to `POST /queue/batches`. This older interface can edit selected summaries and skills. Direct clients may also use `POST /run/live`, a connection-bound newline-delimited JSON stream that stops on disconnect. Each event has a type and elapsed seconds. Only the final result contains the resume. Legacy `POST /run` returns a single JSON response and retains its iterative default for existing integrations. Both accept `single` (boolean), `effort` (low, medium, high or xhigh), `rounds`, `resume`, `job`, `selected` and `calibration`. Set `single: true` to use one request. Both routes require the local `X-Astra: 1` header.
 

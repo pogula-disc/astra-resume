@@ -14,7 +14,7 @@ CALL_TIMEOUT = 900
 
 
 async def execute(job, emit):
-    steps = workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, job.single)
+    steps = workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, job.single, job._previous)
     count = 0
     async with httpx.AsyncClient(timeout=httpx.Timeout(CALL_TIMEOUT, connect=15)) as client:
         try:
