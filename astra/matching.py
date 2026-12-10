@@ -2,7 +2,7 @@
 import re
 from typing import Literal
 
-from .model import COMMON, EDIT_RULES, GRADE, Reassessment, Review, Strict
+from .model import COMMON, EDIT_RULES, GRADE, Reassessment, Review, Revision, Strict
 
 
 class Evidence(Strict):
@@ -26,6 +26,32 @@ class Comparison(Strict):
     reason: str
     initial: Review
     final: Reassessment
+
+
+class ReviewWithFixes(Comparison):
+    fixes: Revision
+
+
+class UpdatedEvidence(Strict):
+    need: str
+    candidate: Evidence
+    next_step: str
+
+
+class Verification(Strict):
+    checks: list[UpdatedEvidence]
+    prefer: Literal["retained", "candidate"]
+    reason: str
+    final: Reassessment
+
+    def comparison(self, first):
+        # Keep the exact criteria, source citations and grading baseline from the first review.
+        if [c.need for c in self.checks] != [c.need for c in first.checks]:
+            raise ValueError("The final check changed the requirements.")
+        checks = [old.model_copy(update=dict(candidate=new.candidate, next_step=new.next_step))
+                  for old, new in zip(first.checks, self.checks)]
+        return Comparison(checks=checks, initial=first.initial, final=self.final, reason=self.reason,
+                          prefer="candidate" if self.prefer == "candidate" else "original")
 
 
 TAILOR = COMMON + """
@@ -63,6 +89,32 @@ and all unsupported claims. Keep diagnostics concise. No score threshold determi
 """
 
 
+REVIEW_AND_FIX = COMPARE + """
+Complete the comparison and all scores for the supplied texts BEFORE writing corrections.
+Then implement your findings in fixes.edits. Return actual replacement text relative to candidate,
+even if you preferred original. Repair every fixable deduction, restore omitted evidence and remove
+unsupported claims. Preserve strong portions of the draft. Address each issue in its own client
+context. Improve the summary and skills where editable. Never change a score to anticipate a fix.
+Return an empty edits list if there is no meaningful supported change, including when only new
+experience, credentials or screening answers could close the gaps. Avoid cosmetic churn.
+""" + EDIT_RULES
+
+
+VERIFY = GRADE + """
+Independently evaluate candidate, the exact corrected text. Compare it to retained (original if
+retained is absent). Prefer candidate only if it improves relevance, credibility or clarity without
+losing important evidence. Explain briefly. Only original supplies facts. Check every candidate
+claim against its original client and flag unsupported additions in final.unsupported_new_claims.
+Use the fixed requirements, criteria and original_terms. Return checks in exactly the criteria order,
+copying each need verbatim. For each criterion give the strongest candidate evidence, exact contiguous
+quote and actual block id. Use partial for incomplete support or a keyword without required practical
+evidence. For missing or screening use missing, block -1 and an empty quote. Never infer screening
+answers. Give a short actionable next_step for remaining gaps. Score candidate in final against the
+same requirements. Include all remaining deductions and only changes relative to original_terms
+in changed_terms, keeping keyword spelling. Return no edits.
+"""
+
+
 def normalize(value):
     return " ".join(value.casefold().split())
 
@@ -81,6 +133,14 @@ def trace(proof, blocks):
     return proof.strength, proof.quote.strip()
 
 
+STRENGTH = {"shown": 2, "partial": 1, "missing": 0, "check": 0}
+
+
+def lost_support(before, after):
+    return any(old["kind"] in ("required", "duty") and STRENGTH[new["status"]] < STRENGTH[old["status"]]
+               for old, new in zip(before["items"], after["items"]))
+
+
 def compare(answer, jd, original, candidate):
     """Return findings for both versions and any reasons to keep the original."""
     def index(blocks):
@@ -89,7 +149,6 @@ def compare(answer, jd, original, candidate):
     sources, draft = index(original), index(candidate)
     posting = normalize(jd.partition("\n")[2] if jd.startswith("Target job title: ") else jd)
     rows, blockers, seen = [], [], set()
-    rank = {"shown": 2, "partial": 1, "missing": 0, "check": 0}
     for item in answer.checks:
         name = normalize(item.need)
         if not name or name in seen:
@@ -102,7 +161,7 @@ def compare(answer, jd, original, candidate):
             old = new = "confirm"
             source_quote = draft_quote = ""
         else:
-            if item.kind in ("required", "duty") and rank[new] < rank[old]:
+            if item.kind in ("required", "duty") and STRENGTH[new] < STRENGTH[old]:
                 blockers.append("The draft lost traceable evidence for " + item.need + ".")
             if new == "shown" and old != "shown":
                 # Improved visibility alone cannot establish a new qualification.

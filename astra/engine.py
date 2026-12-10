@@ -57,9 +57,9 @@ def terms(review, text):
     return [dict(**t.model_dump(), exact=literal(t.keyword, text)) for t in review.terms]
 
 
-def run(source, jd, selected, rounds=3, calibration=False, call=ask, *, single=False, match=False):
+def run(source, jd, selected, rounds=3, calibration=False, call=ask, *, single=False, match=False, refine=False):
     """Synchronous compatibility entry point for the sample, tests and JSON clients."""
-    steps = workflow(source, jd, selected, rounds, calibration, single, match=match)
+    steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine)
     try:
         step = next(steps)
         while True:
@@ -97,7 +97,36 @@ def single_result(source, jd, layout, calibration, answer):
                     ["One call with self-assessment. No separate reviewer pass."], stop, "Draft")
 
 
-def match_result(source, layout, common, writing):
+def assess(answer, common, candidate):
+    review = answer.final.expand(answer.initial)
+    review.validate_review(answer.initial)
+    rows, issues = matching.compare(answer, common["jd"], common["original"], candidate)
+    if review.unsupported_new_claims:
+        issues.insert(0, "Unsupported claims. " + " ".join(review.unsupported_new_claims))
+    return review, rows, issues
+
+
+def verify_fixes(layout, common, first, corrected, retained, best, fit):
+    # The verifier gets the fixed rubric, never prior scores, proposed fixes or writer rationale.
+    candidate = layout.for_model(corrected)
+    data = dict(common, candidate=candidate, requirements=first.initial.requirements,
+                original_terms=[t.model_dump() for t in first.initial.terms],
+                criteria=[c.model_dump(include={"need", "kind", "posting_quote"}) for c in first.checks])
+    if retained:
+        data["retained"] = layout.for_model(retained)
+    answer = yield ("Verifying corrections and rescoring", matching.Verification, matching.VERIFY, data)
+    review, rows, issues = assess(answer.comparison(first), common, candidate)
+    updated = matching.findings(rows, True)
+    if matching.lost_support(fit, updated):
+        issues.append("The correction lost evidence for a required qualification or core duty.")
+    if any(score < best.scores[name] for name, score in review.scores.items()):
+        issues.append("A correction lowered at least one internal score.")
+    if answer.prefer != "candidate":
+        issues.append(answer.reason or "The reviewer preferred the earlier version.")
+    return review, updated, issues, answer.reason
+
+
+def match_result(source, layout, common, writing, refine):
     jd = common["jd"]
     revision = yield ("Tailoring the resume to the posting", Revision, matching.TAILOR, writing)
     blockers = []
@@ -107,28 +136,56 @@ def match_result(source, layout, common, writing):
         proposal = {}
         blockers.append(str(exc))
     candidate = layout.for_model(proposal)
-    answer = yield ("Checking requirements and comparing both versions", matching.Comparison,
-                    matching.COMPARE, dict(common, candidate=candidate))
+    if refine:
+        request = ("Reviewing the first draft and writing corrections", matching.ReviewWithFixes,
+                   matching.REVIEW_AND_FIX)
+    else:
+        request = ("Checking requirements and comparing both versions", matching.Comparison, matching.COMPARE)
+    answer = yield (*request, dict(common, candidate=candidate))
     initial = answer.initial
     initial.validate_review()
-    review = answer.final.expand(initial)
-    review.validate_review(initial)
-    rows, issues = matching.compare(answer, jd, common["original"], candidate)
-    if review.unsupported_new_claims:
-        blockers.append("Unsupported claims. " + " ".join(review.unsupported_new_claims))
+    review, rows, issues = assess(answer, common, candidate)
     blockers.extend(issues)
-    changed = layout.render(proposal) != source and not blockers and answer.prefer == "candidate"
+    draft_text = layout.render(proposal)
+    changed = draft_text != source and not blockers and answer.prefer == "candidate"
+    retained, best = (proposal, review) if changed else ({}, initial)
+    fit = matching.findings(rows, changed)
+    stages = {"Source": initial.scores, "First draft": review.scores if draft_text != source else initial.scores}
     if changed:
         stop = "Tailored draft saved. " + answer.reason
     elif blockers:
         stop = "Original retained. " + blockers[0]
-    elif layout.render(proposal) == source:
+    elif draft_text == source:
         stop = "Original retained. No wording changed."
     else:
         stop = "Original retained. " + answer.reason
-    result = assemble(source, layout, False, initial, review if changed else initial,
-                      proposal if changed else {}, blockers, stop, "Draft")
-    fit = result["fit"] = matching.findings(rows, changed)
+    history, warning = ["First review · " + stop], ""
+    if refine:
+        # The reviewer edited the actual candidate, even when the first comparison rejected it.
+        # Keep the reviewed fallback intact until the exact corrected text passes a fresh check.
+        try:
+            corrected = apply(layout, proposal, answer.fixes, False, jd)
+            if layout.render(corrected) in (source, draft_text):
+                stop += " No new correction to verify."
+            else:
+                final, updated, reasons, explanation = yield from verify_fixes(
+                    layout, common, answer, corrected, retained, best, fit)
+                stages["Correction"] = final.scores
+                if reasons:
+                    stop += " Correction skipped. " + reasons[0]
+                else:
+                    retained, best, fit = corrected, final, updated
+                    stop = "Reviewer corrections applied and checked. " + explanation
+        except (ValueError, ServiceError) as exc:
+            warning = "Could not verify corrections. Kept the earlier reviewed version. " + str(exc)
+            stop = warning
+    stages["Saved"] = best.scores
+    history.extend(label + " · " + " · ".join(f"{k} {v}" for k, v in scores.items())
+                   for label, scores in stages.items())
+    result = assemble(source, layout, False, initial, best, retained, history, stop, "Draft")
+    result.update(fit=fit, score_stages=stages)
+    if warning:
+        result["correction_warning"] = warning
     lines = ["Job match · check these findings against the posting before applying."]
     for item in fit["items"]:
         lines.extend(["", f"{item['kind']} · {item['need']} · {item['status']}",
@@ -143,7 +200,7 @@ def match_result(source, layout, common, writing):
     return result
 
 
-def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False):
+def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
@@ -152,10 +209,12 @@ def workflow(source, jd, selected, rounds, calibration, single, previous=None, *
     original = layout.for_model({})
     common = dict(mode="calibration" if calibration else "real", original=original, jd=jd)
     writing = dict(common, previous_draft=previous) if previous else common
+    if refine and not match:
+        raise ValueError("Automatic corrections require Job match.")
     if match:
         if single or calibration:
             raise ValueError("Job match requires Standard processing with real source evidence.")
-        return (yield from match_result(source, layout, common, writing))
+        return (yield from match_result(source, layout, common, writing, refine))
     if single:
         answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, writing)
         return single_result(source, jd, layout, calibration, answer)

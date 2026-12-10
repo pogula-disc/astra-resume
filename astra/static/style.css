@@ -145,3 +145,10 @@ dialog .actions{margin-bottom:0}
 .criterion p{margin:6px 0 0;color:var(--dim)}
 .criterion .nextStep{color:#17352e;font-weight:550}
 #evidenceTips{padding:16px;background:#edf6f2;border-radius:10px;overflow-wrap:anywhere}
+#scores{overflow-x:auto;margin-top:12px}
+.scoreTable{width:100%;max-width:760px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.scoreTable th,.scoreTable td{text-align:center;padding:10px;border-bottom:1px solid var(--line)}
+.scoreTable th:first-child{text-align:left}
+.scoreTable tr>:last-child{background:#e4f3ed;color:#084d42;font-weight:700}
+.scoreTable tbody tr:last-child{font-weight:700;border-top:2px solid #80a29a}
+@media(max-width:540px){.scoreTable{font-size:13px}.scoreTable th,.scoreTable td{padding:9px 3px}}

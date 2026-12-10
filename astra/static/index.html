@@ -92,7 +92,9 @@
 <select id="processing"><option value="standard">Standard · start now</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
 <p class="warn" id="batchNotice" hidden>Batch uploads a file of requests to OpenAI. Only Quick mode is available. Cancellation applies to the whole submitted group. Wait for an OpenAI batch ID before stopping your server. Reopen the app within 7 days to collect results.</p>
 <label for="mode">Workflow</label>
-<select id="mode"><option value="match" selected>Job match · write and verify</option><option value="single">Quick · one call</option><option value="review">Aim for 99+ · rewrite and rescore</option></select>
+<select id="mode"><option value="match" selected>Job match · write, review and improve</option><option value="single">Quick · one call</option><option value="review">Aim for 99+ · rewrite and rescore</option></select>
+<div id="refineOption"><label class="check"><input id="refine" type="checkbox" checked>
+Apply reviewer fixes and rescore when needed (up to 3 requests)</label></div>
 <label for="effort">Reasoning effort</label>
 <select id="effort"><option value="low">Low · fastest option</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh" selected>Extra High · slowest option</option></select>
 <div id="roundSettings" hidden><label for="rounds">Maximum rewrite rounds</label>
@@ -120,8 +122,8 @@
 <p id="timing"></p>
 <p id="goal" role="status"></p>
 <button id="checkResult" hidden>Check requirements</button>
-<details id="diagnostics"><summary>Internal scores</summary>
-<div id="scores" class="scores"></div>
+<details id="diagnostics" open><summary>Internal scores</summary>
+<div id="scores"></div>
 <p class="muted">The overall score is the lowest of the three internal estimates. Employer screening results can differ.</p></details>
 <div class="actions" id="downloads">
 <button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button>
@@ -149,6 +151,8 @@
 <label>Processing<select id="rerunProcessing"></select></label>
 <label>Workflow<select id="rerunMode"></select></label>
 </div>
+<div id="rerunRefineOption"><label class="check"><input id="rerunRefine" type="checkbox" checked>
+Apply reviewer fixes and rescore when needed (up to 3 requests)</label></div>
 <label id="rerunRoundLabel">Maximum rewrite rounds<select id="rerunRounds"></select></label>
 <p class="warn" id="rerunBatchNotice" hidden>Batch uploads a request file to OpenAI. It uses one pass and can take up to 24 hours.</p>
 <p id="rerunCost"></p>

@@ -423,13 +423,16 @@ function settings() {
   $("batchNotice").hidden=!remote;
   const single=$("mode").value==="single", items=postings(), n=items.length;
   const match=$("mode").value==="match";
+  const refine=match&&$("refine").checked;
+  $("refineOption").hidden=!match;
   $("roundSettings").hidden=single||match;
-  $("workflowHint").textContent=match?
+  $("workflowHint").textContent=refine?
+    "The reviewer scores the first draft and writes supported fixes. Only a changed version needs a third request to check the edits and update the scores. Turn this off to stop after two requests.":match?
     "One request tailors the resume. A second compares it with the source and flags missing evidence and screening questions.":
     single?"One request writes and checks the draft. No separate requirements check.":
     "Repeat until all internal scores reach 99, the round limit is reached or no supported fix remains. These scores cannot predict a shortlist.";
   $("model").textContent=$("modelChoice").selectedOptions[0].text+" · "+$("effort").selectedOptions[0].text.split(" · ")[0];
-  const calls=n*(single?1:match?2:1+2*Number($("rounds").value));
+  const calls=n*(single?1:refine?3:match?2:1+2*Number($("rounds").value));
   $("cost").textContent="Up to "+calls+" billable API "+(calls===1?"request":"requests")+" for this batch. "+
     (single?"The model scores its own rewrite. ":"Each rewrite receives a separate review. ")+
     ($("effort").value==="xhigh"?"Choose Low for speed.":"");
@@ -438,7 +441,7 @@ function settings() {
     [profile?.name,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
   $("run").textContent="Queue "+n+(n===1?" resume":" resumes")+" · up to "+calls+(calls===1?" call":" calls");
 }
-for(const id of ["mode","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
+for(const id of ["mode","refine","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
   count();settings();
 };
 $("back").onclick=()=>{message("");screen("inputs");};
@@ -447,6 +450,7 @@ $("run").onclick=()=>task(async()=>{
   if(!reusable())await savePerson();
   const body={postings:postings(),revision:person.revision,
     model:$("modelChoice").value,processing:$("processing").value,
+    refine:$("mode").value==="match"&&$("refine").checked,
     tailor_overview:true,match:$("mode").value==="match",single:$("mode").value==="single",effort:$("effort").value,rounds:Number($("rounds").value)};
   const signature=JSON.stringify([person.id,body]);
   if (!lastSubmission || lastSubmission.signature!==signature) {
@@ -543,6 +547,7 @@ async function reuse(j,improve=false){
   $("modelChoice").value=data.common.model||"gpt-6.2-astra";
   $("processing").value=data.common.processing||"standard";
   $("mode").disabled=false;
+  $("refine").checked=improve||data.common.refine!==false;
   $("mode").value=data.common.match?"match":data.common.single?"single":"review";
   $("rounds").value=data.common.rounds;$("effort").value=data.common.effort;
   settings();screen("inputs");
@@ -650,14 +655,18 @@ function processingMode(processing,mode) {
 }
 function rerunOptions(){
   return {model:$("rerunModel").value,effort:$("rerunEffort").value,processing:$("rerunProcessing").value,
+    refine:$("rerunMode").value==="match"&&$("rerunRefine").checked,
     tailor_overview:true,match:$("rerunMode").value==="match",single:$("rerunMode").value==="single",rounds:Number($("rerunRounds").value)};
 }
+$("rerunRefine").onchange=updateRerun;
 function updateRerun(){
   const batch=processingMode($("rerunProcessing"),$("rerunMode"));
-  const options=rerunOptions(), calls=options.single?1:options.match?2:1+2*options.rounds;
+  const options=rerunOptions(), calls=options.single?1:options.refine?3:options.match?2:1+2*options.rounds;
+  $("rerunRefineOption").hidden=!options.match;
   $("rerunRoundLabel").hidden=options.single||options.match;
   $("rerunBatchNotice").hidden=!batch;
-  $("rerunCost").textContent=options.match?"Two paid requests. Write a targeted draft and check requirements against both versions.":options.single?"One paid request with a self-assessed score.":
+  $("rerunCost").textContent=options.refine?
+    "Two requests to write and review. A third checks and rescores any corrections before saving.":options.match?"Two paid requests. Write a targeted draft and check requirements against both versions.":options.single?"One paid request with a self-assessed score.":
     "Up to "+calls+" paid requests. Stops early if all three scores reach 99 or no supported fixes remain.";
   const rate=rates[options.model], input=Number($("inputCount").value)||4000,output=Number($("outputCount").value)||3000;
   $("rerunEstimate").textContent=rate?"Example cost "+usd((input*rate[0]+output*rate[2])*calls*(batch ? 0.5 : 1)/1e6)+
@@ -672,6 +681,7 @@ function askRerun(j){
   $("rerunProcessing").value="standard";
   $("rerunMode").disabled=false;
   $("rerunMode").value="match";
+  $("rerunRefine").checked=true;
   $("rerunRounds").value="3";
   dialogError("rerunError",null);
   updateRerun();
@@ -703,7 +713,7 @@ function jobCard(j) {
   }
   if(j.fit)status.append(el("small",fitText(j.fit),needsCheck(j.fit)?"goalMiss":"goalMet"));
   else if(j.target_met!=null)status.append(el("small",j.target_met?"All three scores reached 99+":"Below the 99+ target",j.target_met?"goalMet":"goalMiss"));
-  if(!j.fit&&j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
+  if(j.scores)status.append(el("small",Object.entries(j.scores).map(([name,value])=>name+" "+value).join(" · ")));
   if(j.previous_id)identity.append(el("small",j.fit?"Rerun":"Rerun · previous version scored "+j.previous_score));
   if(j.warning) status.append(el("small",j.warning,"warningText"));
   const timing=el("div","","jobTime");
@@ -889,6 +899,31 @@ $("again").onclick=()=>{
   if(example)return screen("inputs");
   message("");screen("board");renderBoard();poll();
 };
+function renderScores(data){
+  const host=$("scores");
+  host.replaceChildren();
+  host.className=data.score_stages?"":"scores";
+  if(!data.score_stages){
+    // Older results and the other workflows only stored the two overall scores and final breakdown.
+    for(const [label,value] of [["Source → result",data.before+" → "+data.after],...Object.entries(data.scores)]){
+      const box=el("div",label,"score");box.append(el("b",value));host.append(box);
+    }
+    return;
+  }
+  const table=el("table","","scoreTable"), header=table.createTHead().insertRow();
+  table.setAttribute("aria-label","Internal scores by version, out of 100");
+  for(const label of ["Score",...Object.keys(data.score_stages)]){
+    const th=el("th",label);th.scope="col";header.append(th);
+  }
+  const body=table.createTBody();
+  for(const axis of ["Machine","Recruiter","Engineering","Overall"]){
+    const row=body.insertRow(), th=el("th",axis);th.scope="row";row.append(th);
+    for(const scores of Object.values(data.score_stages)){
+      row.insertCell().textContent=axis==="Overall"?Math.min(...Object.values(scores)):scores[axis];
+    }
+  }
+  host.append(table);
+}
 function show(data,j){
   result=data;saved=j;example=!j;
   $("rerunResult").hidden=$("deleteResult").hidden=!j;
@@ -898,7 +933,7 @@ function show(data,j){
   const passed=["Machine","Recruiter","Engineering"].every(k=>data.scores[k]>=99);
   $("kind").textContent=example?"OFFLINE EXAMPLE / ILLUSTRATIVE SCORES":
     data.calibration?"FICTIONAL TEST / DO NOT SUBMIT":passed?data.status.toUpperCase():"DRAFT";
-  $("diagnostics").open=!data.fit;
+  $("diagnostics").open=true;
   $("checkResult").hidden=!data.fit;
   $("checkResult").onclick=()=>checks(data.fit,j);
   if(data.fit){
@@ -909,11 +944,8 @@ function show(data,j){
     $("goal").textContent=passed?"Target met on all three scores.":"Below target. Each score needs to reach 99 or higher.";
     if(j?.previous_id)$("goal").textContent+=" Previous version scored "+j.previous_score+". Different runs can grade differently.";
   }
-  $("stop").textContent=[data.stop,j?.warning].filter(Boolean).join(" ");
-  $("scores").replaceChildren();
-  for(const [label,value] of [["Source → result",data.before+" → "+data.after],...Object.entries(data.scores)]){
-    const box=el("div",label,"score");box.append(el("b",value));$("scores").append(box);
-  }
+  $("stop").textContent=j?.warning?.includes(data.stop)?j.warning:[data.stop,j?.warning].filter(Boolean).join(" ");
+  renderScores(data);
   renderResume($("preview"),data.template);
   screen("result");
 }

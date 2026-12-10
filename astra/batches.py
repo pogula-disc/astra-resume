@@ -19,6 +19,7 @@ class Generation(Strict):
     rounds: int = Field(default=3, ge=1, le=5)
     single: bool = True
     match: bool = False
+    refine: bool = False  # Existing requests retain their original call limit.
     effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
 

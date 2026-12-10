@@ -2,7 +2,7 @@
 from pathlib import Path
 from .engine import run
 from .layout import inspect
-from .matching import Comparison
+from .matching import Comparison, ReviewWithFixes, Verification
 from .model import Review, Revision, Term, Deduction
 
 ROOT = Path(__file__).resolve().parents[1] / "examples"
@@ -17,12 +17,15 @@ def demo(*, responsibilities_only=False, match=False):
     ids = [r["id"] for r in inspect(data["resume"]) if r["selected"]]
     summary, skills, recent, _, older, _ = ids
 
+    improve = match and not responsibilities_only
+    summary_edit = dict(id=summary, sources=[recent], lines=[
+        "Backend engineer building Python payment and order APIs with FastAPI and PostgreSQL. "
+        "Reduced duplicate orders by 42% by making payment retries idempotent."])
+
     def fixture(schema, instructions, payload):
         if schema is Revision:
             edits = [
-                dict(id=summary, sources=[recent], lines=[
-                    "Backend engineer building Python payment and order APIs with FastAPI and PostgreSQL. "
-                    "Reduced duplicate orders by 42% by making payment retries idempotent."]),
+                summary_edit,
                 dict(id=skills, sources=[skills, recent], lines=["APIs and languages: Python, FastAPI, SQL",
                                                                "Database and cloud: PostgreSQL, AWS"]),
                 dict(id=recent, sources=[recent], lines=[
@@ -31,8 +34,9 @@ def demo(*, responsibilities_only=False, match=False):
                 dict(id=older, sources=[older], lines=[
                     "Tuned inventory report queries with PostgreSQL indexes, cutting runtime from 12 minutes to 3 minutes."])
             ]
-            return Revision.model_validate(dict(edits=edits[2:] if responsibilities_only else edits))
-        if schema is Comparison:
+            start = 2 if responsibilities_only else 1 if improve else 0
+            return Revision.model_validate(dict(edits=edits[start:]))
+        if schema in (Comparison, ReviewWithFixes, Verification):
             missing = dict(strength="missing", block=-1, quote="")
             def proof(block, quote):
                 return dict(strength="shown", block=block, quote=quote)
@@ -51,8 +55,19 @@ def demo(*, responsibilities_only=False, match=False):
                      next_step="If you used Kubernetes in production, what did you deploy and for which client?")]
             initial = fixture(Review, instructions, {})
             final = fixture(Review, instructions, {"requirements": initial.requirements})
-            return Comparison(checks=checks, prefer="candidate", reason="The summary now leads with payment reliability.",
-                              initial=initial, final=dict(changed_terms=[], **final.model_dump(exclude={"terms", "requirements"})))
+            report = dict(changed_terms=[], **final.model_dump(exclude={"terms", "requirements"}))
+            if schema is Verification:
+                evidence = [{k: c[k] for k in ("need", "candidate", "next_step")} for c in checks]
+                return Verification(checks=evidence, prefer="candidate", final=report,
+                                    reason="The summary now highlights the 42% reduction in duplicate orders.")
+            if schema is ReviewWithFixes:
+                report["deductions"].append(dict(initial.deductions[-1].model_dump(), points=9,
+                                                  gap="Payment impact is missing from the summary."))
+                report["explanation"] = "Move payment impact into the summary. Kubernetes remains unverified."
+                return ReviewWithFixes(checks=checks, prefer="candidate", reason="The client bullets are clearer.",
+                                       initial=initial, final=report, fixes=dict(edits=[summary_edit]))
+            return Comparison(checks=checks, prefer="candidate", reason="The client bullets are clearer.",
+                              initial=initial, final=report)
         revised = "requirements" in payload
         gaps = [Deduction(dimension="Machine", points=6, gap="No Kubernetes evidence.",
                           jd_evidence="Production experience with Kubernetes is preferred.",
@@ -72,6 +87,6 @@ def demo(*, responsibilities_only=False, match=False):
                       explanation="Kubernetes remains unverified." if revised else "Payment reliability could be clearer.",
                       unsupported_new_claims=[])
 
-    result = run(data["resume"], data["job"], ids[2:] if responsibilities_only else ids, call=fixture, match=match)
+    result = run(data["resume"], data["job"], ids[2:] if responsibilities_only else ids, call=fixture, match=match, refine=improve)
     result["report"] = "OFFLINE EXAMPLE · Illustrative scores\n\n" + result["report"]
     return result

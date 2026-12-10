@@ -111,13 +111,15 @@ class Queue:
             raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
 
     def submit(self, batch, *, previous=None, profile_id=None):
+        if batch.refine and not batch.match:
+            raise ValueError("Automatic corrections require Job match.")
         if batch.match and (batch.single or batch.calibration):
             raise ValueError("Job match requires Standard processing with real source evidence.")
         if batch.processing == "batch" and not batch.single:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard for separate review rounds.")
         key = batch.request_id
         # Preserve request fingerprints from before these opt-in flags existed.
-        omit = {k for k in ("match", "tailor_overview") if not getattr(batch, k)}
+        omit = {k for k in ("match", "refine", "tailor_overview") if not getattr(batch, k)}
         payload = batch.model_dump_json(exclude=omit) + (previous["id"] if previous else "")
         digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
@@ -364,6 +366,8 @@ class Queue:
         self.pause_for_api_error(result["stop"])
         if result["stop"].startswith("Interrupted"):
             info["warning"] = result["stop"]
+        if result.get("correction_warning"):
+            info["warning"] = result["correction_warning"]
         if result.get("coverage_warning"):
             info["warning"] = (info.get("warning", "") + " " + result["coverage_warning"]).strip()
         if "fit" in result:

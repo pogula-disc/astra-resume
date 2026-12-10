@@ -14,7 +14,9 @@ CALL_TIMEOUT = 900
 
 
 async def execute(job, emit):
-    steps = workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, job.single, job._previous, match=job.match)
+    steps = workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, job.single, job._previous,
+                     match=job.match, refine=job.refine)
+    maximum = (3 if job.refine else 2) if job.match else (1 if job.single else 1 + 2 * job.rounds)
     count = 0
     async with httpx.AsyncClient(timeout=httpx.Timeout(CALL_TIMEOUT, connect=15)) as client:
         try:
@@ -22,7 +24,7 @@ async def execute(job, emit):
             while True:
                 title, schema, instructions, data = step
                 count += 1
-                emit("call", number=count, maximum=2 if job.match else 1 if job.single else 1 + 2 * job.rounds, title=title)
+                emit("call", number=count, maximum=maximum, title=title)
                 try:
                     answer = await asyncio.wait_for(
                         stream_ask(client, schema, instructions, data, job.effort, emit, job.model), CALL_TIMEOUT)
