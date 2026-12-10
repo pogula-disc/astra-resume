@@ -7,13 +7,15 @@ from typing import Literal
 
 from pydantic import Field, field_validator
 
-from .model import EFFORT, Strict
+from .model import EFFORT, MODEL, Strict
+from .pricing import ModelName, Processing
 
 LIMIT = 60
 EMPTY = {"", "-", "none", "null", "unknown", "n/a", "na", "not specified", "not provided", "confidential"}
 
 
 class Options(Strict):
+    model: ModelName = MODEL
     resume: str = Field(min_length=1, max_length=80000)
     selected: list[int]
     rounds: int = Field(default=3, ge=1, le=5)
@@ -46,6 +48,7 @@ class Posting(Strict):
 
 
 class Batch(Options):
+    processing: Processing = "standard"
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     candidate: str = Field(min_length=1, max_length=160)
     postings: list[Posting] = Field(min_length=1, max_length=LIMIT)

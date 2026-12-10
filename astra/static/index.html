@@ -11,12 +11,12 @@
 <section id="board" hidden>
 <div class="eyebrow">GENERATION DASHBOARD</div>
 <div class="bar"><h1>Resume queue</h1><button class="primary" id="addBatch">+ New batch</button></div>
-<p class="intro">You can close this tab after submission. Keep the local Python server running and your computer awake.</p>
+<p class="intro">Close this tab after submission. Standard jobs need the local server running. Once OpenAI accepts a Batch, you can restart the server later to collect results.</p>
 <article class="overview">
-<div class="bar"><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
+<div class="bar"><label>Date <select id="dayFilter"><option value="">All dates</option></select></label><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
 <div id="metrics"></div>
 <progress id="completion" max="1" value="0" aria-label="Finished jobs"></progress>
-<div class="bar"><span id="totals"></span><small id="capacity"></small></div><small id="average"></small>
+<div class="bar"><span id="totals"></span><small id="capacity"></small></div><small id="average"></small><p id="costTotal"></p><small>Estimated USD from reported usage. Older jobs and incomplete calls may lack pricing. Check OpenAI billing for final charges.</small>
 </article>
 <article class="workers">
 <div class="bar"><strong>Queue controls</strong><div class="tools"><label for="parallel">Parallel jobs</label><input type="number" id="parallel" min="1" max="60" value="4"><button id="setParallel">Apply</button><button id="pause">Pause queue</button></div></div>
@@ -29,7 +29,7 @@
 </div>
 <p class="muted" id="zipHint"></p>
 <div id="jobList"></div>
-<p class="muted">Local export folder <code id="directory"></code></p>
+<p class="warn" id="folderWarning" hidden></p><p class="muted">Local export folder <code id="directory"></code></p>
 </section>
 <section id="inputs">
 <div class="eyebrow">01 / NEW BATCH</div>
@@ -62,6 +62,11 @@
 <article><div class="bar"><h2>Source lines</h2><button id="back">Edit inputs</button></div><div id="lines"></div></article>
 <article class="options"><h2>Rewrite settings</h2><p id="counts"></p><p id="batchSummary"></p>
 <p class="muted">Missing a section? Go back and put its heading on a separate line. Use Professional Summary, Technical Skills and Professional Experience.</p>
+<label for="modelChoice">Model</label>
+<select id="modelChoice"><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select>
+<label for="processing">OpenAI processing</label>
+<select id="processing"><option value="standard">Standard · start now</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
+<p class="warn" id="batchNotice" hidden>Batch uploads a file of requests to OpenAI. Only Quick mode is available. Cancellation applies to the whole submitted group. Wait for an OpenAI batch ID before stopping your server. Reopen the app within 7 days to collect results.</p>
 <label for="mode">Workflow</label>
 <select id="mode"><option value="single">Quick · one call</option><option value="review">Separate review rounds</option></select>
 <label for="effort">Reasoning effort</label>
@@ -69,6 +74,13 @@
 <div id="roundSettings" hidden><label for="rounds">Maximum rewrite rounds</label>
 <select id="rounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
 <p class="muted" id="cost"></p>
+<div id="priceBox"><strong id="illustration"></strong><span id="assumptions"></span>
+<details><summary>Compare costs and edit assumptions</summary>
+<label>Input tokens per request<input id="inputCount" type="number" min="0" max="272000" value="4000"></label>
+<label>Output tokens including reasoning<input id="outputCount" type="number" min="0" max="128000" value="3000"></label>
+<table><thead><tr><th>Model</th><th>Standard</th><th>Batch</th></tr></thead><tbody id="comparison"></tbody></table>
+<small>Examples use global rates with no cache, regional surcharge or tax. Actual output varies. Batch comparisons use Quick mode. <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">Check pricing</a></small>
+</details></div>
 <details><summary>Fictional test resumes</summary><label class="check"><input id="cal" type="checkbox"> Allow invented claims for a grading experiment only</label></details>
 <p id="warning" class="warn" hidden>Test documents can include fictional claims. Never submit these for employment.</p>
 <label class="check"><input type="checkbox" id="confirm"> I checked the imported text and selected only summary, skills and responsibilities.</label>

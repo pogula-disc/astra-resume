@@ -1,0 +1,43 @@
+"""Published global short-context USD estimates. Provider billing remains authoritative."""
+from typing import Literal
+
+ModelName = Literal["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
+Processing = Literal["standard", "batch"]
+
+# Uncached input, cached input reads, output per million tokens, Standard.
+RATES = {
+    "gpt-6.2-astra": (8, .40, 40),
+    "gpt-6.2-sol": (2, .10, 10),
+    "gpt-6.1-terra": (1, .05, 5),
+    "gpt-6-luna": (.10, .01, .50),
+}
+
+
+def estimate(model, processing, usage):
+    """Count reasoning once (included in output). Unknown usage stays unpriced."""
+    incoming, outgoing = usage.get("input_tokens"), usage.get("output_tokens")
+    details = usage.get("input_tokens_details") or {}
+    cached = details.get("cached_tokens") or 0
+    written = details.get("cache_write_tokens") or 0
+    if not all(type(n) is int and n >= 0 for n in (incoming, outgoing, cached, written)):
+        return None
+    if cached + written > incoming or incoming > 272000:
+        return None
+    inp, read, out = RATES[model]
+    multiplier = .5 if processing == "batch" else 1
+    cost = ((incoming-cached-written)*inp + cached*read + written*inp*1.25 + outgoing*out)
+    return round(cost * multiplier / 1_000_000, 10)
+
+
+def record(info, usage):
+    info["tokens"] += usage.get("total_tokens") or 0
+    cost = estimate(info["model"], info["processing"], usage)
+    if cost is None:
+        return
+    info["usd"] = round((info.get("usd") or 0) + cost, 10)
+    info["priced_calls"] = info.get("priced_calls", 0) + 1
+    details = usage.get("input_tokens_details") or {}
+    for name, value in (("input_tokens", usage["input_tokens"]), ("output_tokens", usage["output_tokens"]),
+                        ("cached_tokens", details.get("cached_tokens") or 0),
+                        ("cache_write_tokens", details.get("cache_write_tokens") or 0)):
+        info[name] = info.get(name, 0) + value

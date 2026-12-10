@@ -180,11 +180,11 @@ URL = "https://api.openai.com/v1/responses"
 INVALID = "The API returned an unreadable response. No unvalidated edits were applied."
 
 
-def request_parts(schema, instructions, data, effort):
+def request_parts(schema, instructions, data, effort, model=MODEL):
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         raise ServiceError("Set OPENAI_API_KEY in .env and restart the app. The sample works without a key.")
-    body = dict(model=MODEL, reasoning={"effort": effort}, store=False,
+    body = dict(model=model, reasoning={"effort": effort}, store=False,
                 instructions=instructions, input=json.dumps(data, ensure_ascii=False, separators=(",", ":")),
                 text={"format": dict(type="json_schema", name=schema.__name__, strict=True,
                                      schema=schema.model_json_schema())})
@@ -194,7 +194,7 @@ def request_parts(schema, instructions, data, effort):
 def check_status(status):
     if status >= 400:
         hint = {401: "Check the API key.", 403: "Check project and model access.",
-                404: "Check access to GPT-6.2 Astra.", 429: "Check quota, billing or rate limits.",
+                404: "Check the requested resource and model access.", 429: "Check quota, billing or rate limits.",
                 400: "Check model access, input length and API compatibility."}.get(status, "Try again later.")
         raise ServiceError(f"OpenAI returned HTTP {status}. {hint}")
 
@@ -208,8 +208,8 @@ def parse(schema, result):
     return schema.model_validate_json("".join(p["text"] for p in parts if p["type"] == "output_text"))
 
 
-def ask(schema, instructions, data, effort=EFFORT):
-    body, headers = request_parts(schema, instructions, data, effort)
+def ask(schema, instructions, data, effort=EFFORT, model=MODEL):
+    body, headers = request_parts(schema, instructions, data, effort, model)
     try:
         res = httpx.post(URL, json=body, headers=headers, timeout=httpx.Timeout(900, connect=15))
         check_status(res.status_code)
@@ -236,9 +236,9 @@ async def events(response):
         yield json.loads("\n".join(parts))
 
 
-async def stream_ask(client, schema, instructions, data, effort, emit):
+async def stream_ask(client, schema, instructions, data, effort, emit, model=MODEL):
     """Only send counts and status to the UI until the complete response passes validation."""
-    body, headers = request_parts(schema, instructions, data, effort)
+    body, headers = request_parts(schema, instructions, data, effort, model)
     count, last, started = 0, 0, False
     # These keys only occur at the root of SinglePass. Ignore escaped quotes in strings.
     sections = {"initial": "Receiving the original assessment", "revision": "Receiving resume edits",
@@ -270,7 +270,7 @@ async def stream_ask(client, schema, instructions, data, effort, emit):
                 elif kind == "response.completed":
                     result = event["response"]
                     usage = result.get("usage") or {}
-                    emit("checking", characters=count, tokens=usage.get("total_tokens"))
+                    emit("checking", characters=count, tokens=usage.get("total_tokens"), usage=usage)
                     return parse(schema, result)
                 elif kind in ("response.failed", "response.incomplete", "error"):
                     raise ServiceError("OpenAI stopped before completing the answer. Try a shorter input or lower reasoning.")

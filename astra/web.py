@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import files, sample, progress
 from .batches import Batch, Controls, Job, parse_csv
 from .queue import Queue, compress
+from .pricing import RATES
 from .engine import run
 from .layout import inspect
 from .model import Strict, ServiceError, MODEL, EFFORT, ask
@@ -59,6 +60,9 @@ async def local_only(request: Request, call_next):
     response = await call_next(request)
     response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                              "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
+    if request.url.path == "/assets/view.html":
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; frame-src blob:; object-src blob:; frame-ancestors 'none'; base-uri 'none'")
     return response
 
 
@@ -93,7 +97,7 @@ def index():
 
 @app.get("/settings")
 def settings():
-    return dict(configured=bool(os.getenv("OPENAI_API_KEY", "").strip()), model=MODEL, effort=EFFORT)
+    return dict(configured=bool(os.getenv("OPENAI_API_KEY", "").strip()), model=MODEL, effort=EFFORT, rates=RATES)
 
 
 @app.post("/import/{ext}")
@@ -109,7 +113,7 @@ def preview(body: Source):
 @app.post("/run")
 def tailor(body: Job):
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
-               call=partial(ask, effort=body.effort), single=body.single)
+               call=partial(ask, effort=body.effort, model=body.model), single=body.single)
 
 
 @app.post("/run/live")
@@ -172,10 +176,22 @@ async def detail(key: str):
                 client=row["client"], result=json.loads(row["result"]) if row["result"] else None)
 
 
+@app.get("/queue/jobs/{key}/preview")
+async def saved_preview(key: str):
+    row = app.state.queue.row(key)
+    if row["state"] != "done" or not row["result"]:
+        raise ValueError("This resume is not ready to preview.")
+    result, info = json.loads(row["result"]), json.loads(row["info"])
+    return dict(stem=row["stem"], formats=info["formats"], warning=info["warning"],
+                resume=result["resume"], calibration=result.get("calibration", False))
+
+
 @app.post("/queue/jobs/{key}/{action}")
-async def change(key: str, action: Literal["cancel", "retry"]):
+async def change(key: str, action: Literal["cancel", "retry", "cancel-batch"]):
     queue = app.state.queue
-    if action == "cancel":
+    if action == "cancel-batch":
+        queue.remote.cancel(key)
+    elif action == "cancel":
         queue.cancel(key)
     else:
         require_key()

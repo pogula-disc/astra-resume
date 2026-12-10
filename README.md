@@ -1,8 +1,8 @@
 # Astra Resume
 
-Tailor one resume to **up to 60 job descriptions** with **GPT-6.2 Astra**. Extra High reasoning is selected by default. Review the proposed changes for each client, see what still costs points, and download a clean Word document, PDF, plain text or a separate evaluation report.
+Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Review the proposed changes for each client, see what still costs points, and download a clean Word document, PDF, plain text or a separate evaluation report.
 
-Submit a batch, close the browser tab, and come back to the dashboard to review or download the results. Keep the Python server running and the computer awake.
+Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
 
 The app aims for 100/100 on its own rubric. Employers use different screening systems. A perfect internal score cannot guarantee an external score or an interview.
 
@@ -31,7 +31,7 @@ On Windows PowerShell, create the environment with `py -3.12 -m venv .venv`, act
 
 ## Update an existing installation
 
-Save any results you want from an older run before restarting. Background processing applies to new dashboard submissions. In the terminal running the app, press Ctrl+C once and wait for it to exit. From the existing project folder run the following commands. Your ignored local `.env` stays in place.
+Let any active Standard jobs finish before restarting. Back up your export folder if you have other tools that rely on the old paths. In the terminal running the app, press Ctrl+C once and wait for it to exit. From the existing project folder run the following commands. Your ignored local `.env` stays in place.
 
 ```bash
 git pull --ff-only origin main
@@ -47,22 +47,24 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 1. Choose **New batch**. Paste or upload a source resume. Verify the candidate name used for filenames. The app suggests the first line.
 2. Paste a job description and use **+ Add job** for additional postings. You can also select multiple job files or import a UTF-8 CSV using the [template](astra/static/jobs-template.csv). Replace the sample rows before importing. Quote descriptions containing commas or line breaks.
 3. Check the target title and optional hiring client on each posting. The app recognizes common labels such as Job Title, Client, End Client and Company, plus titles written as “Engineer at Example”. Unusual postings may need manual corrections. Clear the client field to omit it. The target client comes from the posting or your entry. Past resume clients stay unchanged.
-4. Choose **Review editable lines** once for the entire batch. Confirm the selections, reasoning effort and maximum billable request count. Click **Queue** and wait for the batch to appear on the dashboard. Unsubmitted forms are temporary.
-5. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. On a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
+4. Choose **Review editable lines** once for the entire batch. Choose the model, processing type and reasoning effort. Open **Compare costs and edit assumptions** to compare the whole submission before confirming your selections. Click **Queue** and wait for the batch to appear on the dashboard. Unsubmitted forms are temporary.
+5. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. For Standard processing on a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
 
 ### Queue controls and recovery
 
 - Up to **60 queued plus running jobs** across batches. Completed jobs remain available and free up queue slots. Different batches can have different base resumes.
-- The default is **four concurrent jobs**. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
-- The dashboard refreshes every two seconds while visible. Filter by batch, status, candidate, title or client. Expand **Details** for the activity history, downloads and **Reuse source resume**. Open **Review** to see the posting, chosen settings, score, precise changes and remaining deductions.
-- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued or running job. Submitted API work may still be billed. **Retry** submits a fresh attempt for a failed, cancelled or interrupted job.
-- Queued jobs survive a server restart and resume unless paused. Interrupted model requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
-- If an API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. There are no automatic billable retries.
+- Standard processing defaults to **four concurrent jobs**. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
+- The dashboard refreshes every two seconds while visible. Filter by date, batch, status, candidate, title or client. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and **Reuse source resume**. Open **Review** to see the posting, chosen settings, score, precise changes and remaining deductions.
+- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry** submits a fresh attempt for a failed, cancelled or interrupted job.
+- Queued jobs survive a server restart and resume unless paused. Interrupted Standard model requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
+- If a Standard API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. There are no automatic billable retries.
 - Completed means the review finished. Check **Needs attention** for errors, incomplete exports or unchanged originals. Review every result before applying.
 
 ### Files and downloads
 
-The app automatically saves Word, PDF, plain text and a separate evaluation report in a dated batch folder under `~/Astra-Resumes/exports/`. Reports are under `reports/`. In Finder press **Command + Shift + G** and paste the export path. The dashboard also shows the exact location.
+The app automatically saves Word, PDF, plain text and a separate evaluation report under `~/Astra-Resumes/exports/YYYY-MM-DD/HHMMSS_batchID/`. Each day uses the local date when you queued the postings, even if processing finishes the next day. Each submission has its own time and ID subfolder. ZIP downloads preserve this layout. Reports are under `reports/`. In Finder press **Command + Shift + G** and paste the export path. The dashboard also shows the exact location.
+
+On the first restart after updating, Astra moves recognized older batch folders into their date folders and updates the dashboard paths. If a destination conflicts or permissions prevent a move, the original stays in place and the dashboard shows a warning. Untracked folders are left alone. Update any external shortcuts to moved files.
 
 | Hiring client | Example saved Word filename |
 | --- | --- |
@@ -72,17 +74,51 @@ The app automatically saves Word, PDF, plain text and a separate evaluation repo
 
 Unsafe characters are removed and very long components shortened. Test mode adds a TEST ONLY prefix. Download individual files or choose a ZIP containing up to 60 matching completed jobs in Word, PDF, text, reports or all formats. Batch subfolders prevent duplicate ZIP names. If an export format fails, the dashboard flags it and keeps the reviewed result and remaining formats.
 
+## Choose cost and turnaround
+
+A local group of 1–60 postings can use either processing option. Choose under **Review editable lines → Rewrite settings → OpenAI processing**.
+
+- **Standard** starts as local workers become available. Try **Sol + Quick + Low** for time-sensitive work. Review a sample before running all 60.
+- **Batch** uses the [OpenAI Batch API](https://developers.openai.com/api/docs/guides/batch) at half the global Standard token rates. Use it for independent Quick rewrites that can wait up to 24 hours. You can keep Astra Extra High with this discount. Separate review rounds require Standard because later calls depend on earlier results.
+
+### Example cost for 60 Quick resumes
+
+These examples assume 4,000 uncached input tokens and 3,000 total output tokens, including reasoning, per posting. Each posting uses one request. Actual usage can differ substantially with long resumes, detailed reports and higher reasoning effort.
+
+| Model | Standard total | Batch total |
+| --- | ---: | ---: |
+| GPT-6.2 Astra | $9.12 | $4.56 |
+| GPT-6.2 Sol | $2.28 | $1.14 |
+| GPT-6.1 Terra | $1.14 | $0.57 |
+| GPT-6 Luna | $0.114 | $0.057 |
+
+The [pricing page](https://developers.openai.com/api/docs/pricing) shows different rates for each processing option. Astra at $4 input and $20 output per million already includes the Batch discount. The app uses the global endpoint and applies the discount once. Estimates exclude regional premiums, taxes and account-specific pricing.
+
+Use **Compare costs and edit assumptions** before queuing. For a more useful estimate, run one representative job and enter its input and output counts from **Details**. The comparison assumes uncached input and all configured review rounds. The estimate imposes no spending cap.
+
+After generation, the dashboard estimates costs from returned usage, including reported cached reads and reasoning within output. Reported cache writes use the 30-minute rate. Common resume content precedes the varying posting to help prefix reuse where available. Cache hits are not guaranteed. Totals cover the selected date and batch, including priced retries. Older jobs, missing usage, failed requests and long contexts may be unpriced. Check OpenAI billing for actual charges. The app uses a local rate table.
+
+### How discounted Batch works
+
+1. Select **Batch** explicitly. It uploads a JSONL request file. Your project needs access to the chosen model, Responses, Files and Batches, including reading results. OpenAI schedules these jobs independently of the local parallel setting.
+2. Wait for the OpenAI batch ID to appear on the dashboard before stopping the server. Once accepted, the batch runs even if your computer sleeps. Keep the local queue database. Restart with the same project key within seven days to collect results before the output files expire.
+3. While running, the app checks OpenAI about once a minute and shows group counts. When the batch ends, it matches results to postings by ID, checks the original edit permissions and saves each valid result locally. There is no streaming preview during remote processing.
+4. Pausing holds new submissions. **Cancel whole batch** requests cancellation for the entire submitted group. Cancellation can take time. Completed requests can still be billed. Expired or cancelled batches may return partial results. Check individual job statuses.
+5. On restart the app reconnects to existing batches. If a submission reply was lost, it checks OpenAI for the original before marking an unresolved submission interrupted. Verify the input file ID in your OpenAI project before manually retrying. A retry may incur another charge. There is no automatic switch to Standard.
+
+**Privacy for Batch.** Requests include the same masked model input as Standard. Batch also stores uploaded and generated files with OpenAI. The app requests expiry after two days for input and seven days for output and error files, measured from each file’s creation. These settings do not remove local history or control all provider records. Batch is incompatible with Zero Data Retention. Check [data controls and residency](https://developers.openai.com/api/docs/guides/your-data) before uploading sensitive material.
+
 ## Choose speed or additional review
 
 | Browser settings | API calls | What happens |
 | --- | ---: | --- |
-| Quick + Low | 1 | Fastest option. Astra rewrites and scores in one response with less reasoning. |
+| Quick + Low | 1 | Fastest option. The model rewrites and scores in one response with less reasoning. |
 | Quick + Extra High (default) | 1 | Same workflow with more reasoning. Can still take several minutes. |
 | Separate review rounds | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
 
-Quick mode produces a **draft** with self-assessed scores. Both workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. All modes use GPT-6.2 Astra. Selecting Low may reduce review depth. No paid priority processing is enabled.
+Quick mode produces a **draft** with self-assessed scores. Both workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. No paid priority processing is enabled.
 
-The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. Three separate rewrite rounds can use up to 420 calls for that batch. Check your API budget before starting. Each background call has a 15-minute timeout. The dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
+The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. Three separate rewrite rounds can use up to 420 calls for that batch. Check your API budget before starting. Each Standard call has a 15-minute timeout. For Standard, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
 
 ## Use your own resume
 
@@ -118,7 +154,7 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 
 ## API usage and privacy
 
-- The [Responses API](https://developers.openai.com/api/docs/models/gpt-6.2-astra) receives `model="gpt-6.2-astra"`, your chosen reasoning effort (default `xhigh`), strict JSON schemas and `store=false`. No silent model substitution. Your API project needs access and billing.
+- The [Responses API](https://developers.openai.com/api/docs/models/gpt-6.2-astra) receives the selected model (default `gpt-6.2-astra`), your chosen reasoning effort (default `xhigh`), strict JSON schemas and `store=false`. No silent model substitution. Your API project needs access and billing.
 - The browser defaults to one billable call per posting. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
 - Submitted resumes, postings, selected lines, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears the dashboard and pending queue. Exported files are separate.
 - Override the local data directory with `ASTRA_HOME` in `.env` before starting. Switching folders opens a separate history. Keep this directory outside the public repository. Only one server may own a data directory at a time.
@@ -128,7 +164,7 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 
 ## Development
 
-The browser submits `POST /queue/batches` with a unique 32-character lowercase hexadecimal request ID, candidate name, source resume, selected line IDs, settings and 1–60 postings. Reusing an ID with the same payload returns the existing batch. It polls `GET /queue` for summaries and fetches full reviews on demand. Queue endpoints require the local `X-Astra: 1` header. Closing a tab does not cancel these server-owned tasks.
+The browser submits `POST /queue/batches` with a unique 32-character lowercase hexadecimal request ID, candidate name, source resume, selected line IDs, settings (including `model` and `processing` set to `standard` or `batch`) and 1–60 postings. Reusing an ID with the same payload returns the existing batch. It polls `GET /queue` for summaries and fetches full reviews on demand. Queue endpoints require the local `X-Astra: 1` header. Closing a tab does not cancel these server-owned tasks.
 
 For backward compatibility, direct clients may still use `POST /run/live`, a connection-bound newline-delimited JSON stream that stops on disconnect. Each event has a type and elapsed seconds. Only the final result contains the resume. Legacy `POST /run` returns a single JSON response and retains its iterative default for existing integrations. Both accept `single` (boolean), `effort` (low, medium, high or xhigh), `rounds`, `resume`, `job`, `selected` and `calibration`. Set `single: true` to use one request. Both routes require the local `X-Astra: 1` header.
 
@@ -144,6 +180,9 @@ Tests run offline, including an end-to-end request with simulated OpenAI respons
 | [model.py](astra/model.py) | Prompts, structured output contracts, API client |
 | [engine.py](astra/engine.py) | Validation, iteration, score calculation and report |
 | [queue.py](astra/queue.py) | Persistent scheduling, cancellation, recovery, file storage and ZIP exports |
+| [dates.py](astra/dates.py) | Local date folders and legacy export migration |
+| [pricing.py](astra/pricing.py) | Model choices and usage estimates |
+| [remote.py](astra/remote.py) | OpenAI Batch submission, status, recovery and result matching |
 | [batches.py](astra/batches.py) | Batch input validation, CSV import and filename rules |
 | [progress.py](astra/progress.py) | Streaming status, heartbeats, cancellation and call timeouts |
 | [files.py](astra/files.py) | Text extraction and Word/PDF rendering |

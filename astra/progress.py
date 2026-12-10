@@ -25,7 +25,7 @@ async def execute(job, emit):
                 emit("call", number=count, maximum=1 if job.single else 1 + 2 * job.rounds, title=title)
                 try:
                     answer = await asyncio.wait_for(
-                        stream_ask(client, schema, instructions, data, job.effort, emit), CALL_TIMEOUT)
+                        stream_ask(client, schema, instructions, data, job.effort, emit, job.model), CALL_TIMEOUT)
                 except asyncio.TimeoutError:
                     step = steps.throw(ServiceError("The 15-minute limit for this call was reached. Try Low reasoning."))
                 except ServiceError as exc:

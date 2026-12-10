@@ -263,8 +263,15 @@ class API(unittest.TestCase):
                 key=rows[0]["id"]
                 path="/queue/jobs/"+key
                 self.assertEqual(c.get(path).json()["result"]["after"],94)
+                self.assertEqual(c.get(path+"/preview",headers={"X-Astra":"0"}).status_code,403)
+                preview=c.get(path+"/preview")
+                self.assertEqual(preview.headers["cache-control"],"no-store")
+                self.assertEqual(preview.json()["resume"],sample.demo()["resume"])
+                self.assertNotIn("common",preview.json())
+                self.assertNotIn("report",preview.json())
                 self.assertTrue(c.get(path+"/file/pdf").content.startswith(b"%PDF"))
                 self.assertEqual(c.get(path+"/file/secret").status_code,400)
                 response=c.post("/queue/archive",json=dict(ids=[j["id"] for j in rows],format="all"))
                 with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
                     self.assertEqual(len(archive.namelist()),8)
+                    self.assertTrue(all(name.startswith(rows[0]["day"]+"/") for name in archive.namelist()))

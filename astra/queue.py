@@ -11,10 +11,11 @@ import threading
 from uuid import uuid4
 import zipfile
 
-from . import files, progress
+from . import files, progress, dates, pricing
+from .remote import RemoteBatches
 from .batches import LIMIT, Job, filename
 from .layout import Layout
-from .model import ServiceError
+from .model import MODEL, ServiceError
 
 PDF_LOCK = threading.Lock()
 ACTIVE = ("queued", "running")
@@ -72,6 +73,8 @@ class Queue:
         self.db.executescript(SCHEMA)
         self.tasks = {}
         self.closing = False
+        self.unmoved = dates.organize(self.db, self.exports)
+        self.remote = RemoteBatches(self)
         self.recover()
 
     def recover(self):
@@ -81,7 +84,7 @@ class Queue:
                 if row["result"]:
                     # A completed model response was checkpointed before export.
                     self.save(row["id"], info, *documents(json.loads(row["result"])))
-                else:
+                elif not info.get("group"):
                     self.finish(row["id"], "interrupted", info, "Server stopped during generation. Retry manually.")
 
     def has_waiting(self):
@@ -96,6 +99,8 @@ class Queue:
                 self.db.execute("UPDATE settings SET parallel=?", (controls.parallel,))
             if controls.paused is not None:
                 self.db.execute("UPDATE settings SET pause=?", ("Paused by you" if controls.paused else "",))
+        if controls.paused is False:
+            self.remote.resume()
         self.pump()
 
     def capacity(self, count):
@@ -104,6 +109,8 @@ class Queue:
             raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
 
     def submit(self, batch):
+        if batch.processing == "batch" and not batch.single:
+            raise ValueError("OpenAI Batch uses Quick mode. Select Standard for separate review rounds.")
         key = batch.request_id
         digest = hashlib.sha256(batch.model_dump_json().encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
@@ -114,7 +121,11 @@ class Queue:
         Layout(batch.resume, batch.selected)
         common = batch.model_dump(exclude={"postings", "request_id"})
         now = time.time()
-        folder = time.strftime("%Y-%m-%d_%H%M%S") + "_" + key[:8]
+        folder = dates.new_folder(now, key)
+        parent = self.exports / folder.split("/")[0]
+        if parent.is_symlink():
+            raise ValueError("The date folder must be a local directory.")
+        parent.mkdir(mode=0o700, exist_ok=True)
         used = set()
         with self.db:
             self.capacity(len(batch.postings))
@@ -125,7 +136,7 @@ class Queue:
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
                                    VALUES (?,?,?,?,?,?,'queued',?)""",
                                 (uuid4().hex, key, posting.title, posting.client, posting.job, stem,
-                                 json.dumps(status("Waiting for a worker"))))
+                                 json.dumps(dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing))))
         self.pump()
         return key
 
@@ -143,8 +154,11 @@ class Queue:
                                     ORDER BY b.created DESC,j.rowid"""):
             item = dict(r)
             item.update(json.loads(item.pop("info")))
+            item["day"] = item["folder"][:10]
+            item.setdefault("model", MODEL)
+            item.setdefault("processing", "standard")
             rows.append(item)
-        return dict(jobs=rows, now=time.time(), directory=str(self.exports), **self.settings())
+        return dict(jobs=rows, now=time.time(), directory=str(self.exports), unmoved=self.unmoved, **self.settings())
 
     def update(self, key, info):
         info["updated"] = time.time()
@@ -161,6 +175,8 @@ class Queue:
         row = self.row(key)
         if row["state"] not in ACTIVE or row["result"]:
             raise ValueError("This job is already finished or saving.")
+        if json.loads(row["info"]).get("group"):
+            raise ValueError("Submitted OpenAI batches can only be cancelled as a group.")
         self.finish(key, "cancelled", json.loads(row["info"]), "Cancelled")
         if key in self.tasks:
             self.tasks[key].cancel()
@@ -171,26 +187,39 @@ class Queue:
         if row["state"] not in RETRYABLE:
             raise ValueError("Only failed, cancelled or interrupted jobs can be retried.")
         self.capacity(1)
+        previous = json.loads(row["info"])
+        common = json.loads(row["common"])
+        info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
+                    processing=common.get("processing", "standard"))
+        for field in ("tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
+            if field in previous:
+                info[field] = previous[field]
+        info["prior_calls"] = previous.get("prior_calls", 0) + previous.get("calls", 0)
         with self.db:
             self.db.execute("UPDATE jobs SET state='queued',started=NULL,ended=NULL,info=? WHERE id=?",
-                            (json.dumps(status("Waiting to retry")), key))
+                            (json.dumps(info), key))
         self.pump()
 
     def pump(self):
         if self.closing:
             return
         config = self.settings()
+        self.remote.pump(paused=bool(config["pause"]))
         room = config["parallel"] - len(self.tasks)
         if config["pause"] or room <= 0:
             return
-        pending = self.db.execute("SELECT id FROM jobs WHERE state='queued' ORDER BY rowid").fetchall()
+        pending = self.db.execute("SELECT id,info FROM jobs WHERE state='queued' ORDER BY rowid").fetchall()
         for row in pending:
             key = row["id"]
-            if key in self.tasks:
+            info = json.loads(row["info"])
+            if key in self.tasks or info.get("processing") == "batch":
                 continue
+            info.update(phase="Starting")
+            info.setdefault("model", MODEL)
+            info.setdefault("processing", "standard")
             with self.db:
                 self.db.execute("UPDATE jobs SET state='running',started=?,info=? WHERE id=?",
-                                (time.time(), json.dumps(status("Starting")), key))
+                                (time.time(), json.dumps(info), key))
             task = asyncio.create_task(self.process(key))
             self.tasks[key] = task
             task.add_done_callback(lambda done, k=key: self.release(k, done))
@@ -219,7 +248,8 @@ class Queue:
             if time.time() - info["updated"] < 1:
                 return
         elif kind == "checking":
-            info.update(phase="Checking evidence and protected lines", tokens=info["tokens"]+(data.get("tokens") or 0),
+            pricing.record(info, data.get("usage") or {"total_tokens":data.get("tokens")})
+            info.update(phase="Checking evidence and protected lines",
                         characters=data.get("characters", 0), detail="Response received")
         if kind != "receiving":
             info["events"].append([time.time(), info["detail"] if kind in ("connected","accepted") else info["phase"]])
@@ -230,27 +260,32 @@ class Queue:
             with self.db:
                 self.db.execute("UPDATE settings SET pause=?", ("Check OpenAI access, billing or rate limits before resuming. " + message,))
 
-    async def process(self, key):
+    def job(self, key):
         row = self.row(key)
-        info = json.loads(row["info"])
+        common = json.loads(row["common"])
+        common.pop("candidate")
+        common.pop("processing", None)
+        job = Job(job=row["description"], **common)
+        return job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
+
+    async def complete(self, key, info, result):
+        # Save the validated result before export. Recovery never needs a second paid call.
+        self.pause_for_api_error(result["stop"])
+        if result["stop"].startswith("Interrupted"):
+            info["warning"] = result["stop"]
+        info.update(phase="Saving files", detail="", score=result["after"], before=result["before"],
+                    changed=bool(result["edits"]), updated=time.time())
+        with self.db:
+            self.db.execute("UPDATE jobs SET result=?,info=? WHERE id=?",
+                            (json.dumps(result, ensure_ascii=False), json.dumps(info), key))
+        data, warnings = await asyncio.to_thread(documents, result)
+        self.save(key, info, data, warnings)
+
+    async def process(self, key):
+        info = json.loads(self.row(key)["info"])
         try:
-            common = json.loads(row["common"])
-            common.pop("candidate")
-            job = Job(job=row["description"], **common)
-            job = job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
-            result = await progress.execute(job, lambda kind, **data: self.event(key, info, kind, **data))
-            # Persist the full reviewed result before formatting so a restart cannot
-            # turn a completed request into a second billable call.
-            self.pause_for_api_error(result["stop"])
-            if result["stop"].startswith("Interrupted"):
-                info["warning"] = result["stop"]
-            info.update(phase="Saving files", detail="", score=result["after"], before=result["before"],
-                        changed=bool(result["edits"]), updated=time.time())
-            with self.db:
-                self.db.execute("UPDATE jobs SET result=?,info=? WHERE id=?",
-                                (json.dumps(result, ensure_ascii=False), json.dumps(info), key))
-            data, warnings = await asyncio.to_thread(documents, result)
-            self.save(key, info, data, warnings)
+            result = await progress.execute(self.job(key), lambda kind, **data: self.event(key, info, kind, **data))
+            await self.complete(key, info, result)
         except (ValueError, ServiceError) as exc:
             self.pause_for_api_error(str(exc))
             self.finish(key, "failed", info, str(exc))
@@ -270,7 +305,7 @@ class Queue:
             parent = folder / "reports" if fmt == "report" else folder
             path = parent / (row["stem"] + SUFFIX[fmt])
             try:
-                folder.mkdir(mode=0o700, exist_ok=True)
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
                 parent.mkdir(mode=0o700, exist_ok=True)
                 if not parent.resolve().is_relative_to(self.exports):
                     raise OSError("Invalid export directory")
@@ -314,6 +349,7 @@ class Queue:
 
     async def close(self):
         self.closing = True
+        await self.remote.close()
         tasks = list(self.tasks.values())
         for task in tasks:
             task.cancel()

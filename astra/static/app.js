@@ -212,22 +212,54 @@ $("inspect").onclick=()=>task(async()=>{
 $("lines").onchange=()=>{$("confirm").checked=false;count();};
 $("confirm").onchange=count;
 $("cal").onchange=()=>{$("warning").hidden=!$("cal").checked;$("confirm").checked=false;count();};
+let rates={};
+const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
+function priceExample(n,single,calls) {
+  const input=Number($("inputCount").value),output=Number($("outputCount").value);
+  const model=$("modelChoice").value,remote=$("processing").value==="batch";
+  $("comparison").replaceChildren();
+  if(!rates[model]||!$("inputCount").checkValidity()||!$("outputCount").checkValidity()){
+    $("illustration").textContent="Cost example unavailable";
+    $("assumptions").textContent="";
+    return;
+  }
+  const per=m=>(input*rates[m][0]+output*rates[m][2])/1000000;
+  const total=per(model)*calls*(remote ? 0.5 : 1);
+  $("illustration").textContent=usd(total)+" example for "+n+(n===1?" posting":" postings");
+  $("assumptions").textContent="Assumes "+input.toLocaleString()+" input and "+output.toLocaleString()+
+    " output tokens per request"+(single?".":", using all "+calls+" calls.")+
+    " Actual charges vary. This is not a spending limit.";
+  for(const m of Object.keys(rates)){
+    const tr=el("tr");
+    tr.append(el("td",m.split("-").at(-1)),el("td",usd(per(m)*calls)),el("td",usd(per(m)*n*.5)));
+    $("comparison").append(tr);
+  }
+}
+for(const id of ["inputCount","outputCount"]) $(id).oninput=()=>settings();
 function settings() {
+  const remote=$("processing").value==="batch";
+  if(remote)$("mode").value="single";
+  $("mode").disabled=remote;
+  $("batchNotice").hidden=!remote;
   const single=$("mode").value==="single", items=postings(), n=items.length;
   $("roundSettings").hidden=single;
-  $("model").textContent="GPT-6.2 Astra · "+$("effort").selectedOptions[0].text.split(" · ")[0];
+  $("model").textContent=$("modelChoice").selectedOptions[0].text+" · "+$("effort").selectedOptions[0].text.split(" · ")[0];
   const calls=n*(single?1:1+2*Number($("rounds").value));
   $("cost").textContent="Up to "+calls+" billable API "+(calls===1?"request":"requests")+" for this batch. "+
-    (single?"Astra scores its own rewrite. ":"Each rewrite receives a separate review. ")+
+    (single?"The model scores its own rewrite. ":"Each rewrite receives a separate review. ")+
     ($("effort").value==="xhigh"?"Choose Low for speed.":"");
+  priceExample(n,single,calls);
   $("batchSummary").textContent=n+" target "+(n===1?"job":"jobs")+". Example filename · "+
     [$("candidate").value,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
   $("run").textContent="Queue "+n+(n===1?" resume":" resumes")+" →";
 }
-for(const id of ["mode","rounds","effort"]) $(id).onchange=settings;
+for(const id of ["mode","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
+  $("confirm").checked=false;count();settings();
+};
 $("back").onclick=()=>{sourceSelection=selected();message("");screen("inputs");};
 $("run").onclick=()=>task(async()=>{
   const body={resume:$("resume").value,candidate:$("candidate").value.trim(),postings:postings(),selected:selected(),
+    model:$("modelChoice").value,processing:$("processing").value,
     single:$("mode").value==="single",effort:$("effort").value,rounds:Number($("rounds").value),calibration:$("cal").checked};
   const signature=JSON.stringify(body);
   if (!lastSubmission || lastSubmission.signature!==signature) {
@@ -240,10 +272,10 @@ $("run").onclick=()=>task(async()=>{
   openBoard(data.batch);
 },"Saving this batch locally. Wait for the dashboard before closing the tab.");
 
-let batchChoice="", epoch=0, cycle=0, initial=true, online=false, dirtyLimit=false, polling=false;
+let dayChoice="", batchChoice="", epoch=0, cycle=0, initial=true, online=false, dirtyLimit=false, polling=false;
 function openBoard(batch="") {
   initial=false;
-  batchChoice=batch;
+  batchChoice=batch;dayChoice="";
   $("search").value="";$("stateFilter").value="";
   message("");screen("board");
   if (board && (!batch || board.jobs.some(j=>j.batch===batch))) renderBoard();
@@ -253,7 +285,8 @@ function openBoard(batch="") {
 $("dashboard").onclick=()=>openBoard();
 $("new").onclick=$("addBatch").onclick=()=>{initial=false;message("");screen("inputs");};
 function attention(j) {return Boolean(j.warning)||["failed","interrupted"].includes(j.state);}
-function batchJobs() {return (board?.jobs||[]).filter(j=>!batchChoice||j.batch===batchChoice);}
+function dayJobs() {return (board?.jobs||[]).filter(j=>!dayChoice||j.day===dayChoice);}
+function batchJobs() {return dayJobs().filter(j=>!batchChoice||j.batch===batchChoice);}
 function visibleJobs() {
   const q=$("search").value.trim().toLowerCase(), filter=$("stateFilter").value;
   return batchJobs().filter(j=>(!filter||(filter==="issues"?attention(j):j.state===filter)) &&
@@ -277,6 +310,7 @@ async function getFile(j,fmt){
   download(await request("/queue/jobs/"+j.id+"/file/"+fmt,undefined,true),j.stem+suffix[fmt]);
 }
 async function action(j,verb) {
+  if (verb==="cancel-batch"&&!confirm("Cancel this entire OpenAI batch, including its other postings? Completed work may still be charged."))return;
   if (verb==="retry"&&!confirm("Retry this job? A new API request may incur charges.")) return;
   await request("/queue/jobs/"+j.id+"/"+verb,{});
   await poll();
@@ -289,6 +323,8 @@ async function reuse(j){
   $("candidate").value=data.common.candidate;
   autoName=false;sourceSelection=data.common.selected;
   $("postings").replaceChildren();addCard();
+  $("modelChoice").value=data.common.model||"gpt-6.2-astra";
+  $("processing").value=data.common.processing||"standard";
   $("mode").value=data.common.single?"single":"review";
   $("rounds").value=data.common.rounds;$("effort").value=data.common.effort;
   settings();screen("inputs");
@@ -298,7 +334,7 @@ async function review(j){
   if (!data.result) throw new Error("This result is unavailable.");
   show(data.result,j);
   $("targetText").textContent=data.job;
-  $("targetSettings").textContent="GPT-6.2 Astra · "+data.common.effort+" · "+
+  $("targetSettings").textContent=j.model+" · "+j.processing+" · "+data.common.effort+" · "+
     (data.common.single?"Quick":"Separate review")+" · "+j.folder;
 }
 function jobCard(j) {
@@ -320,12 +356,20 @@ function jobCard(j) {
   const t=el("strong",duration(j));t.dataset.timer=j.id;
   timing.append(t,el("small",j.score==null?(j.state==="queued"?"Waiting":"Elapsed"):
     "Score "+j.before+" → "+j.score));
+  timing.append(el("small",j.usd==null?"Cost pending or unavailable":"Est. "+usd(j.usd)));
+  identity.append(el("small",j.day+" · "+j.model+" · "+(j.processing==="batch"?"OpenAI Batch":"Standard")));
+  if(j.remote_id) identity.append(el("small",j.remote_id));
   const actions=el("div","","tools actionsRow");
   if(j.state==="done"){
-    actions.append(button("Review",()=>task(()=>review(j)),"primary"));
+    const link=el("a","Open resume","openResume");
+    link.href="/assets/view.html#"+j.id;link.target="_blank";link.rel="noopener";
+    actions.append(link,button("Review",()=>task(()=>review(j))));
     if(j.formats.includes("docx")) actions.append(button("Word",()=>task(()=>getFile(j,"docx"))));
   }else if(j.state==="queued"||j.state==="running"){
-    if(j.phase!=="Saving files") actions.append(button("Cancel",()=>task(()=>action(j,"cancel"))));
+    if(j.phase!=="Saving files"&&!j.cancelling) {
+      const remote=Boolean(j.group);
+      actions.append(button(remote?"Cancel whole batch":"Cancel",()=>task(()=>action(j,remote?"cancel-batch":"cancel"))));
+    }
   }else actions.append(button("Retry",()=>task(()=>action(j,"retry"))));
   const toggle=button(expanded.has(j.id)?"Less":"Details",()=>{
     if(expanded.has(j.id))expanded.delete(j.id);else expanded.add(j.id);
@@ -336,7 +380,11 @@ function jobCard(j) {
   main.append(identity,status,timing,actions);card.append(main);
   if(expanded.has(j.id)){
     const detail=el("div","","jobDetail");
-    detail.append(el("p",j.stem),el("small",j.folder+" · "+j.calls+" calls · "+j.tokens.toLocaleString()+" reported tokens"));
+    const attempts=j.calls+(j.prior_calls||0);
+    detail.append(el("p",j.stem),el("small",j.folder+" · "+attempts+" requests across attempts · "+j.tokens.toLocaleString()+" reported tokens"));
+    if(j.usd!=null)detail.append(el("p","Estimated "+usd(j.usd)+" across "+j.priced_calls+" priced calls. "+
+      j.input_tokens.toLocaleString()+" input tokens ("+j.cached_tokens.toLocaleString()+" cached reads, "+
+      j.cache_write_tokens.toLocaleString()+" cache writes), "+j.output_tokens.toLocaleString()+" output including reasoning."));
     const buttons=el("div","","tools");
     for(const fmt of j.formats) buttons.append(button(formatNames[fmt],()=>task(()=>getFile(j,fmt))));
     buttons.append(button("Reuse source resume",()=>task(()=>reuse(j))));
@@ -348,7 +396,14 @@ function jobCard(j) {
 }
 function renderBoard() {
   if(!board)return;
-  const batches=new Map(board.jobs.map(j=>[j.batch,j.folder]));
+  const days=[...new Set(board.jobs.map(j=>j.day))].sort().reverse();
+  if(dayChoice&&!days.includes(dayChoice))dayChoice="";
+  if($("dayFilter").dataset.options!==JSON.stringify(days)){
+    $("dayFilter").replaceChildren(new Option("All dates",""),...days.map(day=>new Option(day,day)));
+    $("dayFilter").dataset.options=JSON.stringify(days);
+  }
+  $("dayFilter").value=dayChoice;
+  const batches=new Map(dayJobs().map(j=>[j.batch,j.folder]));
   if(batchChoice&&!batches.has(batchChoice)) batchChoice="";
   const choices=JSON.stringify([...batches]);
   if($("batchFilter").dataset.options!==choices){
@@ -378,11 +433,16 @@ function renderBoard() {
   const durations=group.filter(j=>j.state==="done"&&j.started&&j.ended).map(j=>j.ended-j.started);
   $("average").textContent=durations.length ? "Average processing time per completed job in this view · "+
     clock(durations.reduce((a,b)=>a+b,0)/durations.length)+" (excludes queue time)" : "";
+  const priced=group.filter(j=>j.usd!=null);
+  $("costTotal").textContent=priced.length ? "Estimated cost · "+usd(priced.reduce((s,j)=>s+j.usd,0))+
+    " across "+priced.length+" jobs with usage data" : "Estimated cost · awaiting priced usage";
+  $("folderWarning").hidden=!board.unmoved?.length;
+  $("folderWarning").textContent="Some previous folders remain in their original locations. Check for name conflicts or permissions. "+(board.unmoved||[]).join(", ");
   $("capacity").textContent=(60-active)+" of 60 queue slots available";
   $("sync").textContent=online?"● Connected · updates every 2 seconds":"Reconnecting to local server…";
   $("directory").textContent=board.directory;
   if(!dirtyLimit&&document.activeElement!==$("parallel")) $("parallel").value=board.parallel;
-  $("workerNote").textContent="Up to "+board.parallel+" jobs run at once across all batches. Lower this if you hit API limits. Pausing holds waiting jobs. Active calls can still be billed.";
+  $("workerNote").textContent="Up to "+board.parallel+" Standard jobs run at once. OpenAI schedules discounted batches separately. Pausing holds new starts. Submitted work can still be billed.";
   $("pause").textContent=board.pause?"Resume queue":"Pause queue";
   $("pauseReason").textContent=board.pause;$("pauseReason").hidden=!board.pause;
   const ready=zipJobs();
@@ -427,6 +487,7 @@ async function poll(){
     $("sync").textContent="Disconnected. Check the local server. Reconnecting…";
   } finally { if(id===cycle)polling=false; }
 }
+$("dayFilter").onchange=()=>{dayChoice=$("dayFilter").value;batchChoice="";renderBoard();};
 $("batchFilter").onchange=()=>{batchChoice=$("batchFilter").value;renderBoard();};
 $("search").oninput=$("stateFilter").onchange=$("zipFormat").onchange=renderBoard;
 $("parallel").oninput=()=>{dirtyLimit=true;};
@@ -450,13 +511,17 @@ setInterval(()=>{
 },1000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view==="board")poll();});
 request("/settings").then(s=>{
+  rates=s.rates||{};settings();
   $("key").textContent=s.configured?"API key configured. Import and line review are local.":
     "For live generation, set OPENAI_API_KEY in .env and restart. You can still view saved results.";
 }).catch(e=>message(e.message));
 poll();
 
 $("demo").onclick=()=>task(async()=>show(await request("/demo"),null));
-$("again").onclick=()=>{if(example)screen("inputs");else openBoard(saved.batch);};
+$("again").onclick=()=>{
+  if(example)return screen("inputs");
+  message("");screen("board");renderBoard();poll();
+};
 function show(data,j){
   result=data;saved=j;example=!j;
   $("targetDetails").hidden=!j;$("targetDetails").open=false;

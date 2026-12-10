@@ -103,7 +103,7 @@ def workflow(source, jd, selected, rounds, calibration, single):
         raise ValueError("Supply a job description and choose one to five rounds.")
     layout = Layout(source, selected)
     original = layout.for_model({})
-    common = dict(mode="calibration" if calibration else "real", jd=jd, original=original)
+    common = dict(mode="calibration" if calibration else "real", original=original, jd=jd)
     if single:
         answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, common)
         return single_result(source, jd, layout, calibration, answer)
