@@ -213,7 +213,7 @@ def workflow(source, jd, selected, rounds, calibration, single, previous=None, *
         raise ValueError("Automatic corrections require Job match.")
     if match:
         if single or calibration:
-            raise ValueError("Job match requires Standard processing with real source evidence.")
+            raise ValueError("Job match requires Standard or Fast processing with real source evidence.")
         return (yield from match_result(source, layout, common, writing, refine))
     if single:
         answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, writing)

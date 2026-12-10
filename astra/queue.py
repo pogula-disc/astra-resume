@@ -114,9 +114,9 @@ class Queue:
         if batch.refine and not batch.match:
             raise ValueError("Automatic corrections require Job match.")
         if batch.match and (batch.single or batch.calibration):
-            raise ValueError("Job match requires Standard processing with real source evidence.")
+            raise ValueError("Job match requires Standard or Fast processing with real source evidence.")
         if batch.processing == "batch" and not batch.single:
-            raise ValueError("OpenAI Batch uses Quick mode. Select Standard for separate review rounds.")
+            raise ValueError("OpenAI Batch uses Quick mode. Select Standard or Fast for separate review rounds.")
         key = batch.request_id
         # Preserve request fingerprints from before these opt-in flags existed.
         omit = {k for k in ("match", "refine", "tailor_overview") if not getattr(batch, k)}
@@ -149,7 +149,8 @@ class Queue:
                 self.profiles.link(key, profile_id, touch=previous is None)
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, batch.calibration, used)
-                info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing)
+                info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
+                            effort=batch.effort, queued_at=now)
                 if previous:
                     info.update(previous_id=previous["id"], previous_score=previous["score"])
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
@@ -280,7 +281,7 @@ class Queue:
         previous = json.loads(row["info"])
         common = json.loads(row["common"])
         info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
-                    processing=common.get("processing", "standard"))
+                    processing=common.get("processing", "standard"), effort=common.get("effort"), queued_at=time.time())
         for field in ("previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:
                 info[field] = previous[field]
@@ -326,7 +327,15 @@ class Queue:
         self.pump()
 
     def event(self, key, info, kind, **data):
+        now = time.time()
+        timings = info.setdefault("timings", [])
+        current = timings[-1] if timings else None
         if kind == "call":
+            if current:
+                current.setdefault("ended", now)
+            timings.append(dict(title=data["title"], started=now))
+            if data.get("effort"):
+                info["effort"] = data["effort"]
             info.update(phase=data["title"], calls=data["number"], maximum=data["maximum"],
                         characters=0, detail="Sending request")
         elif kind == "section":
@@ -334,11 +343,19 @@ class Queue:
         elif kind in ("connected", "accepted"):
             info["detail"] = "OpenAI connected" if kind == "connected" else "OpenAI accepted the request"
         elif kind == "receiving":
+            if current:
+                current.setdefault("first_text", now)
             info.update(characters=data["characters"], detail="Receiving output")
             if time.time() - info["updated"] < 1:
                 return
         elif kind == "checking":
-            pricing.record(info, data.get("usage") or {"total_tokens":data.get("tokens")})
+            usage = data.get("usage") or {"total_tokens": data.get("tokens")}
+            reported = data.get("tier")
+            tier = {"default": "standard", "priority": "fast"}.get(reported, reported)
+            if current:
+                current.update(ended=now, tier=tier, output=usage.get("output_tokens"),
+                               reasoning=(usage.get("output_tokens_details") or {}).get("reasoning_tokens"))
+            pricing.record(info, usage, tier=tier)
             info.update(phase="Checking evidence and protected lines",
                         characters=data.get("characters", 0), detail="Response received")
         if kind != "receiving":
@@ -354,9 +371,10 @@ class Queue:
         row = self.row(key)
         common = json.loads(row["common"])
         common.pop("candidate")
-        common.pop("processing", None)
+        processing = common.pop("processing", "standard")
         previous = common.pop("previous", None)
         job = Job(job=row["description"], **common)
+        job._fast = processing == "fast"
         if previous:
             job._previous = previous["writing"]
         return job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
@@ -372,6 +390,8 @@ class Queue:
             info["warning"] = (info.get("warning", "") + " " + result["coverage_warning"]).strip()
         if "fit" in result:
             info["fit"] = result["fit"]["counts"]
+        if info.get("timings"):
+            info["timings"][-1].setdefault("ended", time.time())
         info.update(phase="Saving files", detail="", score=result["after"], before=result["before"], scores=result["scores"],
                     changed=bool(result["edits"]), updated=time.time())
         with self.db:

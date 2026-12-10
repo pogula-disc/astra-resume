@@ -396,9 +396,12 @@ $("inspect").onclick=()=>task(async()=>{
 $("confirm").onchange=count;
 let rates={};
 const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
+const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
+const effortNames={low:"Low",medium:"Medium",high:"High",xhigh:"Extra High"};
+const rateFactor={standard:1,fast:2,batch:0.5};
 function priceExample(n,single,calls) {
   const input=Number($("inputCount").value),output=Number($("outputCount").value);
-  const model=$("modelChoice").value,remote=$("processing").value==="batch";
+  const model=$("modelChoice").value,tier=$("processing").value;
   $("comparison").replaceChildren();
   if(!rates[model]||!$("inputCount").checkValidity()||!$("outputCount").checkValidity()){
     $("illustration").textContent="Cost example unavailable";
@@ -406,20 +409,23 @@ function priceExample(n,single,calls) {
     return;
   }
   const per=m=>(input*rates[m][0]+output*rates[m][2])/1000000;
-  const total=per(model)*calls*(remote ? 0.5 : 1);
-  $("illustration").textContent=usd(total)+" example for "+n+(n===1?" posting":" postings");
+  const total=per(model)*calls*rateFactor[tier];
+  $("illustration").textContent=usd(total)+" "+tierNames[tier]+" example for "+n+(n===1?" posting":" postings");
   $("assumptions").textContent="Assumes "+input.toLocaleString()+" input and "+output.toLocaleString()+
     " output tokens per request"+(single?".":", using all "+calls+" calls.")+
     " Actual charges vary. This is not a spending limit.";
   for(const m of Object.keys(rates)){
     const tr=el("tr");
-    tr.append(el("td",m.split("-").at(-1)),el("td",usd(per(m)*calls)),el("td",usd(per(m)*n*.5)));
+    tr.append(el("td",m.split("-").at(-1)),el("td",usd(per(m)*calls)),el("td",usd(per(m)*calls*2)),el("td",usd(per(m)*n*.5)));
     $("comparison").append(tr);
   }
 }
 for(const id of ["inputCount","outputCount"]) $(id).oninput=()=>settings();
 function settings() {
   const remote=processingMode($("processing"),$("mode"));
+  const fast=$("processing").value==="fast";
+  $("fastNotice").hidden=!fast;
+  $("speedOptions").hidden=remote||(!fast&&$("effort").value==="low");
   $("batchNotice").hidden=!remote;
   const single=$("mode").value==="single", items=postings(), n=items.length;
   const match=$("mode").value==="match";
@@ -435,14 +441,17 @@ function settings() {
   const calls=n*(single?1:refine?3:match?2:1+2*Number($("rounds").value));
   $("cost").textContent="Up to "+calls+" billable API "+(calls===1?"request":"requests")+" for this batch. "+
     (single?"The model scores its own rewrite. ":"Each rewrite receives a separate review. ")+
-    ($("effort").value==="xhigh"?"Choose Low for speed.":"");
+    (fast?"Paid Fast is selected for this submission.":"");
   priceExample(n,single,calls);
   $("batchSummary").textContent=n+" target "+(n===1?"job":"jobs")+". Example filename · "+
     [profile?.name,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
-  $("run").textContent="Queue "+n+(n===1?" resume":" resumes")+" · up to "+calls+(calls===1?" call":" calls");
+  $("run").textContent=(fast?"Queue with paid Fast · ":"Queue ")+n+(n===1?" resume":" resumes")+" · up to "+calls+(calls===1?" call":" calls");
 }
 for(const id of ["mode","refine","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
   count();settings();
+};
+$("lowCostSpeed").onclick=()=>{
+  $("processing").value="standard";$("effort").value="low";settings();
 };
 $("back").onclick=()=>{message("");screen("inputs");};
 $("run").onclick=()=>task(async()=>{
@@ -458,6 +467,7 @@ $("run").onclick=()=>task(async()=>{
   }
   const data=await request("/queue/profiles/"+person.id+"/generate",{...body,request_id:lastSubmission.id});
   lastSubmission=null;
+  if(body.processing==="fast")$("processing").value="standard";
   $("confirm").checked=false;
   $("postings").replaceChildren();addCard();
   openBoard(data.batch);
@@ -527,7 +537,8 @@ async function getFile(j,fmt){
 }
 async function action(j,verb) {
   if (verb==="cancel-batch"&&!confirm("Cancel this entire OpenAI batch, including its other postings? Completed work may still be charged."))return;
-  if (verb==="retry"&&!confirm("Retry this job? A new API request may incur charges.")) return;
+  if (verb==="retry"&&!confirm(j.processing==="fast"?
+      "Retry with paid Fast at twice the Standard token rates?":"Retry this job? A new API request may incur charges.")) return;
   await request("/queue/jobs/"+j.id+"/"+verb,{});
   await poll();
 }
@@ -545,7 +556,7 @@ async function reuse(j,improve=false){
   }
   $("postings").replaceChildren();addCard(improve?data:{});
   $("modelChoice").value=data.common.model||"gpt-6.2-astra";
-  $("processing").value=data.common.processing||"standard";
+  $("processing").value=data.common.processing==="batch"?"batch":"standard";
   $("mode").disabled=false;
   $("refine").checked=improve||data.common.refine!==false;
   $("mode").value=data.common.match?"match":data.common.single?"single":"review";
@@ -658,18 +669,25 @@ function rerunOptions(){
     refine:$("rerunMode").value==="match"&&$("rerunRefine").checked,
     tailor_overview:true,match:$("rerunMode").value==="match",single:$("rerunMode").value==="single",rounds:Number($("rerunRounds").value)};
 }
+$("rerunLowCostSpeed").onclick=()=>{
+  $("rerunProcessing").value="standard";$("rerunEffort").value="low";updateRerun();
+};
 $("rerunRefine").onchange=updateRerun;
 function updateRerun(){
   const batch=processingMode($("rerunProcessing"),$("rerunMode"));
   const options=rerunOptions(), calls=options.single?1:options.refine?3:options.match?2:1+2*options.rounds;
   $("rerunRefineOption").hidden=!options.match;
   $("rerunRoundLabel").hidden=options.single||options.match;
+  const fast=options.processing==="fast";
+  $("rerunFastNotice").hidden=!fast;
+  $("rerunSpeedOptions").hidden=batch||(!fast&&options.effort==="low");
+  $("startRerun").textContent=fast?"Queue with paid Fast":"Queue new version";
   $("rerunBatchNotice").hidden=!batch;
   $("rerunCost").textContent=options.refine?
     "Two requests to write and review. A third checks and rescores any corrections before saving.":options.match?"Two paid requests. Write a targeted draft and check requirements against both versions.":options.single?"One paid request with a self-assessed score.":
     "Up to "+calls+" paid requests. Stops early if all three scores reach 99 or no supported fixes remain.";
   const rate=rates[options.model], input=Number($("inputCount").value)||4000,output=Number($("outputCount").value)||3000;
-  $("rerunEstimate").textContent=rate?"Example cost "+usd((input*rate[0]+output*rate[2])*calls*(batch ? 0.5 : 1)/1e6)+
+  $("rerunEstimate").textContent=rate?"Example cost "+usd((input*rate[0]+output*rate[2])*calls*rateFactor[options.processing]/1e6)+
     " for all "+calls+" requests at "+input.toLocaleString()+" input and "+output.toLocaleString()+
     " output tokens each. Actual usage varies.":"Actual charges depend on token usage.";
 }
@@ -697,6 +715,35 @@ $("startRerun").onclick=()=>submitDialog($("rerunDialog"),"rerunError",async()=>
 });
 $("rerunResult").onclick=()=>askRerun(saved);
 $("deleteResult").onclick=()=>askDelete(saved);
+function elapsedLabel(start,end){
+  const label=el("span",clock((end??serverTime())-start));
+  if(end==null)label.dataset.since=start;
+  return label;
+}
+function timingDetails(j){
+  const panel=el("div","","stageTimes");
+  panel.append(el("strong","Time by step · minutes and seconds"));
+  const wait=el("div","Waiting in queue · ");
+  wait.append(elapsedLabel(j.queued_at||j.created,j.started||j.ended));
+  panel.append(wait);
+  if(!j.timings?.length){
+    if(j.processing==="batch")panel.append(el("small","OpenAI schedules this batch remotely."));
+    else if(j.events.length)panel.append(el("small","See the recorded milestones below for this earlier job."));
+    return panel;
+  }
+  j.timings.forEach((t,i)=>{
+    const line=el("div",(i+1)+". "+t.title+" · ");
+    line.append(elapsedLabel(t.started,t.ended||j.ended));
+    panel.append(line);
+    const facts=[];
+    if(t.first_text!=null)facts.push("First text after "+clock(t.first_text-t.started));
+    if(t.output!=null)facts.push(t.output.toLocaleString()+" output tokens");
+    if(t.reasoning!=null)facts.push(t.reasoning.toLocaleString()+" reasoning tokens included");
+    if(t.tier)facts.push("Processed on "+(tierNames[t.tier]||t.tier));
+    if(facts.length)panel.append(el("small",facts.join(" · ")));
+  });
+  return panel;
+}
 function jobCard(j) {
   const card=el("article","","jobRow");
   const main=el("div","","jobMain");
@@ -707,6 +754,11 @@ function jobCard(j) {
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
   status.append(el("span",state,"pill "+(issue(j)?"issue":j.state)),el("span",j.phase,"phase"));
   if(j.state==="running"){
+    const active=j.timings?.at(-1);
+    if(active&&!active.ended){
+      const stage=el("small",active.first_text?"Receiving text · ":"Waiting for first text · ");
+      stage.append(elapsedLabel(active.started,null));status.append(stage);
+    }
     const p=el("progress");p.setAttribute("aria-label",j.phase);status.append(p);
     status.append(el("small",[j.calls?"Call "+j.calls+" of up to "+j.maximum:"",j.detail,
       j.characters?j.characters.toLocaleString()+" characters":""].filter(Boolean).join(" · ")));
@@ -721,7 +773,7 @@ function jobCard(j) {
   timing.append(t,el("small",j.score==null?(j.state==="queued"?"Waiting":"Elapsed"):
     "Internal "+j.before+" → "+j.score));
   timing.append(el("small",j.usd==null?"Cost pending or unavailable":"Est. "+usd(j.usd)));
-  identity.append(el("small",j.day+" · "+j.model+" · "+(j.processing==="batch"?"OpenAI Batch":"Standard")));
+  identity.append(el("small",j.day+" · "+j.model+" · "+tierNames[j.processing]+(j.effort?" · "+effortNames[j.effort]:"")));
   if(j.remote_id) identity.append(el("small",j.remote_id));
   const actions=el("div","","tools actionsRow");
   if(j.state==="done"){
@@ -754,11 +806,16 @@ function jobCard(j) {
     if(j.usd!=null)detail.append(el("p","Estimated "+usd(j.usd)+" across "+j.priced_calls+" priced calls. "+
       j.input_tokens.toLocaleString()+" input tokens ("+j.cached_tokens.toLocaleString()+" cached reads, "+
       j.cache_write_tokens.toLocaleString()+" cache writes), "+j.output_tokens.toLocaleString()+" output including reasoning."));
+    detail.append(timingDetails(j));
     const buttons=el("div","","tools");
     for(const fmt of j.formats) buttons.append(button(formatNames[fmt],()=>task(()=>getFile(j,fmt))));
     buttons.append(button("Reuse source resume",()=>task(()=>reuse(j))));
     detail.append(buttons);
-    for(const [time,title] of j.events) detail.append(el("div",new Date(time*1000).toLocaleTimeString()+" · "+title,"muted"));
+    let previous=j.started||j.created;
+    for(const [time,title] of j.events){
+      detail.append(el("div",new Date(time*1000).toLocaleTimeString()+" · "+title+" (+"+clock(time-previous)+")","muted"));
+      previous=time;
+    }
     card.append(detail);
   }
   return card;
@@ -813,7 +870,7 @@ function renderBoard() {
   $("sync").textContent=online?"● Connected · updates every 2 seconds":"Reconnecting to local server…";
   $("directory").textContent=board.directory;
   if(!dirtyLimit&&document.activeElement!==$("parallel")) $("parallel").value=board.parallel;
-  $("workerNote").textContent="Up to "+board.parallel+" Standard jobs run at once. OpenAI schedules discounted batches separately. Pausing holds new starts. Submitted work can still be billed.";
+  $("workerNote").textContent="Up to "+board.parallel+" Standard or Fast jobs run at once. OpenAI schedules discounted batches separately. Pausing holds new starts. Submitted work can still be billed.";
   $("pause").textContent=board.pause?"Resume queue":"Pause queue";
   $("pauseReason").textContent=board.pause;$("pauseReason").hidden=!board.pause;
   const ready=zipJobs();
@@ -882,6 +939,9 @@ setInterval(()=>{if(view==="board"&&!document.hidden&&!polling)poll();},2000);
 setInterval(()=>{
   if(view!=="board"||!board||!online)return;
   const index=new Map(board.jobs.map(j=>[j.id,j]));
+  for(const node of document.querySelectorAll("[data-since]")){
+    node.textContent=clock(serverTime()-Number(node.dataset.since));
+  }
   for(const node of document.querySelectorAll("[data-timer]")){
     const j=index.get(node.dataset.timer);if(j)node.textContent=duration(j);
   }

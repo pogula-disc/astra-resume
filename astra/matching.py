@@ -85,7 +85,10 @@ Prefer the more relevant, credible and readable version. Explain briefly. Check 
 including skills, implied seniority, attribution and summary, against original. Flag unsupported claims
 in final.unsupported_new_claims. Score original in initial. Score candidate with the same rubric in
 final, listing only changed keywords in changed_terms (exact initial spelling), all remaining deductions
-and all unsupported claims. Keep diagnostics concise. No score threshold determines preference.
+and all unsupported claims. No score threshold determines preference.
+Keep diagnostics short. Use one short phrase per finding and the shortest meaningful exact quote.
+Leave next_step empty for fully supported items. Use one sentence per scan, explanation and quality
+field. Do not repeat the resume in commentary. Keep every material requirement and deduction.
 """
 
 
@@ -109,8 +112,8 @@ Use the fixed requirements, criteria and original_terms. Return checks in exactl
 copying each need verbatim. For each criterion give the strongest candidate evidence, exact contiguous
 quote and actual block id. Use partial for incomplete support or a keyword without required practical
 evidence. For missing or screening use missing, block -1 and an empty quote. Never infer screening
-answers. Give a short actionable next_step for remaining gaps. Score candidate in final against the
-same requirements. Include all remaining deductions and only changes relative to original_terms
+answers. Leave next_step empty for supported items. Give one short action for each remaining gap. Score candidate in final against the
+same requirements. Use short phrases for diagnostics. Include all remaining deductions and only changes relative to original_terms
 in changed_terms, keeping keyword spelling. Return no edits.
 """
 

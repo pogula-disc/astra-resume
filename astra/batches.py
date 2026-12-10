@@ -36,6 +36,7 @@ class Options(Generation):
 
 
 class Job(Options):
+    _fast: bool = PrivateAttr(default=False)
     _previous: dict | None = PrivateAttr(default=None)
     selected: list[int]
     job: str = Field(min_length=1, max_length=45000)

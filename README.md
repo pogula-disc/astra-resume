@@ -6,7 +6,7 @@ Tailor one resume to **up to 60 job descriptions** with your choice of four mode
 
 [Preview the shared PDF template](examples/Resume-Template.pdf) · [Download the Word example](https://github.com/pogula-disc/astra-resume/raw/main/examples/Resume-Template.docx) · [Sample source text](examples/template.txt)
 
-Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
+Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard and Fast processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
 
 ## Choose a resume for an application
 
@@ -47,7 +47,7 @@ On Windows PowerShell, create the environment with `py -3.12 -m venv .venv`, act
 
 ## Update an existing installation
 
-Let any active Standard jobs finish before restarting. Back up your export folder if you have other tools that rely on the old paths. In the terminal running the app, press Ctrl+C once and wait for it to exit. From the existing project folder run the following commands. Your ignored local `.env` stays in place.
+Let any active Standard or Fast jobs finish before restarting. Back up your export folder if you have other tools that rely on the old paths. In the terminal running the app, press Ctrl+C once and wait for it to exit. From the existing project folder run the following commands. Your ignored local `.env` stays in place.
 
 ```bash
 git pull --ff-only origin main
@@ -80,16 +80,16 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 3. Check the target title and optional hiring client on each posting. The app recognizes common labels such as Job Title, Client, End Client and Company, plus titles written as “Engineer at Example”. Unusual postings may need manual corrections. Clear the client field to omit it. The target client comes from the posting or your entry. Past resume clients stay unchanged.
 4. For a new or changed source only, choose **Review candidate details**. Check the name, phone, email, LinkedIn, education, clients, job titles and dates. Expand a role to see its detected responsibilities. Use **Correct missing or inaccurate details** and **Update details** if needed. Preview the original text in the shared template.
 5. Choose the model, processing type and reasoning effort. Open **Compare costs and edit assumptions** to compare the whole submission. Click **Queue**. A confirmed profile skips the candidate check. Wait for the batch to appear on the dashboard. Unsubmitted job descriptions and unsaved corrections are temporary.
-6. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. For Standard processing on a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
+6. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. For Standard or Fast processing on a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
 
 ### Queue controls and recovery
 
 - Up to **60 queued plus running jobs** across batches. Completed jobs remain available and free up queue slots. Different batches can have different base resumes.
-- Standard processing defaults to **four concurrent jobs**. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
+- Standard and Fast share **four concurrent jobs** by default. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
 - The dashboard refreshes every two seconds while visible. Filter by date, batch, status, candidate, title or client. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and **Reuse source resume**. Open **Review** for the scores and resume. The detailed evaluation remains available as a separate report download under **Details**.
-- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry** submits a fresh attempt for a failed, cancelled or interrupted job.
-- Queued jobs survive a server restart and resume unless paused. Interrupted Standard model requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
-- If a Standard API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. There are no automatic billable retries.
+- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard or Fast job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry** submits a fresh attempt for a failed, cancelled or interrupted job.
+- Queued jobs survive a server restart and resume unless paused. Interrupted Standard and Fast requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
+- If a Standard or Fast API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. There are no automatic billable retries.
 - Completed means the review finished. Check **Needs attention** for scores below target, errors, incomplete exports or unchanged originals. Review every result before applying.
 
 ### Rerun and delete
@@ -116,10 +116,14 @@ Unsafe characters are removed and very long components shortened. Test mode adds
 
 ## Choose cost and turnaround
 
-A local group of 1–60 postings can use either processing option. Choose under **Review candidate details → Generation settings → OpenAI processing**.
+**GPT-6.2 Astra, Extra High reasoning, Standard pricing and Job match remain the defaults.** For a slow resume, open **Dashboard → Details**. New jobs show queue time, duration of each request, time to first text and reported reasoning tokens when available. Older entries show elapsed time between recorded milestones. Increasing parallel jobs can shorten a queue. A single resume still needs its draft before review and its corrections before verification.
 
-- **Standard** starts as local workers become available. Try **Sol + Quick + Low** for time-sensitive work. Review a sample before running all 60.
-- **Batch** uses the [OpenAI Batch API](https://developers.openai.com/api/docs/guides/batch) at half the global Standard token rates. Use it for independent Quick rewrites that can wait up to 24 hours. You can keep Astra Extra High with this discount. Separate review rounds require Standard because later calls depend on earlier results.
+For a faster run, choose an option in **Generation settings** or **Rerun**. Try the same posting once to compare speed, cost and accuracy before scaling up.
+
+- **Use Low at Standard rates** keeps your model and workflow, selects Low reasoning and uses Standard processing. This can reduce reasoning time at the usual token rates. Check the draft for missed details.
+- **OpenAI processing → OpenAI Fast** requests [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode) for all calls in this submission. Leave reasoning at Extra High if you want to preserve that setting. Fast costs **2× the Standard token rates** on the supported models. Latency and availability vary. The form returns to Standard after a paid Fast submission. A retry uses the original processing setting. The app requests the Standard tier explicitly for ordinary dashboard jobs and uses the returned tier for cost estimates when available.
+- **Quick + Low** uses one self-assessed request. Stay on Job match if you want independent review, corrections and rescoring.
+- **Batch** uses the [OpenAI Batch API](https://developers.openai.com/api/docs/guides/batch) at half the global Standard token rates. Use it for independent Quick rewrites that can wait up to 24 hours. You can keep Astra Extra High with this discount. Separate review rounds require Standard or Fast because later calls depend on earlier results.
 
 ### Example cost for 60 Quick resumes
 
@@ -134,9 +138,9 @@ These examples assume 4,000 uncached input tokens and 3,000 total output tokens,
 
 The [pricing page](https://developers.openai.com/api/docs/pricing) shows different rates for each processing option. Astra at $4 input and $20 output per million already includes the Batch discount. The app uses the global endpoint and applies the discount once. Estimates exclude regional premiums, taxes and account-specific pricing.
 
-Use **Compare costs and edit assumptions** before queuing. For a more useful estimate, run one representative job and enter its input and output counts from **Details**. The comparison assumes uncached input and all configured review rounds. The estimate imposes no spending cap.
+Use **Compare costs and edit assumptions** before queuing. For a more useful estimate, run one representative job and divide the input and output totals from **Details** by the number of requests and enter those averages. The comparison assumes uncached input and all configured review rounds. The estimate imposes no spending cap.
 
-After generation, the dashboard estimates costs from returned usage, including reported cached reads and reasoning within output. Reported cache writes use the 30-minute rate. Common resume content precedes the varying posting to help prefix reuse where available. Cache hits are not guaranteed. Totals cover the selected date and batch, including priced retries. Older jobs, missing usage, failed requests and long contexts may be unpriced. Check OpenAI billing for actual charges. The app uses a local rate table.
+After generation, the dashboard estimates costs from returned usage, including reported cached reads and reasoning within output. Reported cache writes use the 30-minute rate. During comparison the app sends unchanged blocks once and identifies replacements by block ID. Local checks still use the complete source and draft. Common resume content precedes the varying posting to help prefix reuse where available. Cache hits are not guaranteed. Totals cover the selected date and batch, including priced retries. Older jobs, missing usage, failed requests and long contexts may be unpriced. Check OpenAI billing for actual charges. The app uses a local rate table.
 
 ### How discounted Batch works
 
@@ -158,9 +162,9 @@ After generation, the dashboard estimates costs from returned usage, including r
 | Job match with automatic corrections off | 2 | Write once, compare both versions and check evidence for the posting. |
 | Aim for 99+ | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
 
-Quick mode produces a **draft** with self-assessed scores. All workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. No paid priority processing is enabled.
+Quick mode produces a **draft** with self-assessed scores. All workflows apply the same local checks for locked lines, numeric evidence, source references and copied phrases. A separate model request provides another opportunity to catch unsupported statements. Selecting Low may reduce review depth. Paid Fast processing is opt-in.
 
-The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. For 60 postings Job match uses up to 180 calls, or 120 with automatic corrections off. Aim for 99+ can use up to 300 calls with two rounds or 420 with three. Token usage varies by workflow. Check your API budget before starting. Each Standard call has a 15-minute timeout. For Standard, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
+The table gives the call count **per posting**. A batch of 60 Quick jobs uses up to 60 calls. For 60 postings Job match uses up to 180 calls, or 120 with automatic corrections off. Aim for 99+ can use up to 300 calls with two rounds or 420 with three. Token usage varies by workflow. Check your API budget before starting. Each Standard or Fast call has a 15-minute timeout. For both, the dashboard reports elapsed time, the current stage, received character counts, reported token usage and average processing time for completed jobs. Actual remaining time varies.
 
 ## Use your own resume
 
@@ -211,7 +215,7 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 
 The profile endpoints require the local `X-Astra: 1` header. Use `POST /queue/profiles/draft` to store an imported source, `GET /queue/profiles` to list candidates and `GET /queue/profiles/{key}` to load one. The browser uses `POST /candidate` for correction previews. It confirms a profile with `POST /queue/profiles`, passing the reviewed text, revision and explicit confirmation. Updates also carry the profile ID and previous revision.
 
-To request the dashboard defaults via the API, pass `"processing":"standard", "single":false, "match":true, "refine":true, "tailor_overview":true` on profile generation or rerun. Job match ignores rounds and requires real source evidence. Omitting `refine` preserves the two-request Job match behavior for existing clients and queued jobs. Quick and iterative workflows can also opt into summary and skills edits with `tailor_overview`. Saved jobs retain the actual selected blocks.
+Queue endpoints accept `processing` values `standard`, `fast` (paid) or `batch`. To request the dashboard defaults via the API, pass `"processing":"standard", "single":false, "match":true, "refine":true, "tailor_overview":true` on profile generation or rerun. Job match ignores rounds and requires real source evidence. Omitting `refine` preserves the two-request Job match behavior for existing clients and queued jobs. Quick and iterative workflows can also opt into summary and skills edits with `tailor_overview`. Saved jobs retain the actual selected blocks.
 
 For reuse, `POST /queue/profiles/{key}/generate` takes a revision, unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server checks the saved revision and confirmation, then copies the stored source and responsibility IDs into the batch. Reuse the request ID after a lost response. `POST /queue/profiles/{key}/delete` requires the current revision and explicit confirmation. The existing `POST /queue/confirmed` route also saves a reusable profile.
 

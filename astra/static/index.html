@@ -11,7 +11,7 @@
 <section id="board" hidden>
 <div class="eyebrow">GENERATION DASHBOARD</div>
 <div class="bar"><h1>Resume queue</h1><button class="primary" id="addBatch">+ New batch</button></div>
-<p class="intro">Close this tab after submission. Standard jobs need the local server running. Once OpenAI accepts a Batch, you can restart the server later to collect results.</p>
+<p class="intro">Close this tab after submission. Standard and Fast jobs need the local server running. Once OpenAI accepts a Batch, you can restart the server later to collect results.</p>
 <article class="overview">
 <div class="bar"><label>Candidate <select id="personFilter"><option value="">All candidates</option></select></label><label>Date <select id="dayFilter"><option value="">All dates</option></select></label><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
 <div id="metrics"></div>
@@ -89,14 +89,19 @@
 <label for="modelChoice">Model</label>
 <select id="modelChoice"><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select>
 <label for="processing">OpenAI processing</label>
-<select id="processing"><option value="standard">Standard · start now</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
+<select id="processing"><option value="standard">Standard · start now</option><option value="fast">OpenAI Fast · 2× Standard token rates</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
+<p class="warn" id="fastNotice" hidden>Paid Fast applies to every request in this submission at twice the Standard token rates. It keeps your reasoning setting. Actual speed and access vary. The next submission resets to Standard.</p>
 <p class="warn" id="batchNotice" hidden>Batch uploads a file of requests to OpenAI. Only Quick mode is available. Cancellation applies to the whole submitted group. Wait for an OpenAI batch ID before stopping your server. Reopen the app within 7 days to collect results.</p>
 <label for="mode">Workflow</label>
 <select id="mode"><option value="match" selected>Job match · write, review and improve</option><option value="single">Quick · one call</option><option value="review">Aim for 99+ · rewrite and rescore</option></select>
 <div id="refineOption"><label class="check"><input id="refine" type="checkbox" checked>
 Apply reviewer fixes and rescore when needed (up to 3 requests)</label></div>
 <label for="effort">Reasoning effort</label>
-<select id="effort"><option value="low">Low · fastest option</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh" selected>Extra High · slowest option</option></select>
+<select id="effort"><option value="low">Low · faster, less reasoning</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh" selected>Extra High · slowest option</option></select>
+<div class="tools speedOptions" id="speedOptions">
+<button id="lowCostSpeed">Use Low at Standard rates</button>
+<small>Keep the same model and checks with less reasoning. Review the result for missed details.</small>
+</div>
 <div id="roundSettings" hidden><label for="rounds">Maximum rewrite rounds</label>
 <select id="rounds"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></div>
 <p id="workflowHint"></p><p class="muted" id="cost"></p>
@@ -104,7 +109,7 @@ Apply reviewer fixes and rescore when needed (up to 3 requests)</label></div>
 <details><summary>Compare costs and edit assumptions</summary>
 <label>Input tokens per request<input id="inputCount" type="number" min="0" max="272000" value="4000"></label>
 <label>Output tokens including reasoning<input id="outputCount" type="number" min="0" max="128000" value="3000"></label>
-<table><thead><tr><th>Model</th><th>Standard</th><th>Batch</th></tr></thead><tbody id="comparison"></tbody></table>
+<table><thead><tr><th>Model</th><th>Standard</th><th>Fast</th><th>Batch</th></tr></thead><tbody id="comparison"></tbody></table>
 <small>Examples use global rates with no cache, regional surcharge or tax. Actual output varies. Batch comparisons use Quick mode. <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">Check pricing</a></small>
 </details></div>
 </div>
@@ -155,6 +160,8 @@ Apply reviewer fixes and rescore when needed (up to 3 requests)</label></div>
 Apply reviewer fixes and rescore when needed (up to 3 requests)</label></div>
 <label id="rerunRoundLabel">Maximum rewrite rounds<select id="rerunRounds"></select></label>
 <p class="warn" id="rerunBatchNotice" hidden>Batch uploads a request file to OpenAI. It uses one pass and can take up to 24 hours.</p>
+<p class="warn" id="rerunFastNotice" hidden>Paid Fast applies to every request for this version at twice the Standard token rates. Speed and availability vary.</p>
+<div id="rerunSpeedOptions"><button id="rerunLowCostSpeed">Use Low at Standard rates</button></div>
 <p id="rerunCost"></p>
 <small id="rerunEstimate"></small>
 <p id="rerunError" class="warn" role="alert" hidden></p>

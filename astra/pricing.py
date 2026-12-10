@@ -2,7 +2,7 @@
 from typing import Literal
 
 ModelName = Literal["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
-Processing = Literal["standard", "batch"]
+Processing = Literal["standard", "fast", "batch"]
 
 # Uncached input, cached input reads, output per million tokens, Standard.
 RATES = {
@@ -24,14 +24,16 @@ def estimate(model, processing, usage):
     if cached + written > incoming or incoming > 272000:
         return None
     inp, read, out = RATES[model]
-    multiplier = .5 if processing == "batch" else 1
+    multiplier = {"standard": 1, "fast": 2, "batch": .5}.get(processing)
+    if multiplier is None:
+        return None
     cost = ((incoming-cached-written)*inp + cached*read + written*inp*1.25 + outgoing*out)
     return round(cost * multiplier / 1_000_000, 10)
 
 
-def record(info, usage):
+def record(info, usage, *, tier=None):
     info["tokens"] += usage.get("total_tokens") or 0
-    cost = estimate(info["model"], info["processing"], usage)
+    cost = estimate(info["model"], tier or info["processing"], usage)
     if cost is None:
         return
     info["usd"] = round((info.get("usd") or 0) + cost, 10)

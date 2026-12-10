@@ -195,10 +195,34 @@ URL = "https://api.openai.com/v1/responses"
 INVALID = "The API returned an unreadable response. No unvalidated edits were applied."
 
 
+def compact_versions(instructions, data):
+    """Send unchanged blocks once. Local validation still compares the full versions."""
+    if "original" not in data or "candidate" not in data:
+        return instructions, data
+    compact = dict(data)
+    notes = []
+    for name, base in (("candidate", "original"), ("retained", "candidate")):
+        if name not in data:
+            continue
+        blocks, baseline = data[name], data[base]
+        if [b["id"] for b in blocks] != [b["id"] for b in baseline]:
+            continue
+        changes = [b for b, old in zip(blocks, baseline) if b != old]
+        if len(changes) == len(blocks):
+            continue
+        compact[name] = changes
+        notes.append(f"{name} lists only the blocks that replace blocks in {base} by id. "
+                     f"Every omitted block is identical to {base}. An empty list means the two versions are identical.")
+    if notes:
+        instructions += "\nVersion encoding. Reconstruct each full version in source order before evaluating it. " + " ".join(notes)
+    return instructions, compact
+
+
 def request_parts(schema, instructions, data, effort, model=MODEL):
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         raise ServiceError("Set OPENAI_API_KEY in .env and restart the app. The sample works without a key.")
+    instructions, data = compact_versions(instructions, data)
     body = dict(model=model, reasoning={"effort": effort}, store=False,
                 instructions=instructions, input=json.dumps(data, ensure_ascii=False, separators=(",", ":")),
                 text={"format": dict(type="json_schema", name=schema.__name__, strict=True,
@@ -251,9 +275,11 @@ async def events(response):
         yield json.loads("\n".join(parts))
 
 
-async def stream_ask(client, schema, instructions, data, effort, emit, model=MODEL):
+async def stream_ask(client, schema, instructions, data, effort, emit, model=MODEL, *, fast=False):
     """Only send counts and status to the UI until the complete response passes validation."""
     body, headers = request_parts(schema, instructions, data, effort, model)
+    # Explicit Standard prevents a project-level paid default from changing dashboard costs.
+    body["service_tier"] = "fast" if fast else "default"
     count, last, started = 0, 0, False
     # These keys only occur at the root of SinglePass. Ignore escaped quotes in strings.
     sections = {"initial": "Receiving the original assessment", "revision": "Receiving resume edits",
@@ -285,7 +311,8 @@ async def stream_ask(client, schema, instructions, data, effort, emit, model=MOD
                 elif kind == "response.completed":
                     result = event["response"]
                     usage = result.get("usage") or {}
-                    emit("checking", characters=count, tokens=usage.get("total_tokens"), usage=usage)
+                    emit("checking", characters=count, tokens=usage.get("total_tokens"), usage=usage,
+                         tier=result.get("service_tier"))
                     return parse(schema, result)
                 elif kind in ("response.failed", "response.incomplete", "error"):
                     raise ServiceError("OpenAI stopped before completing the answer. Try a shorter input or lower reasoning.")
