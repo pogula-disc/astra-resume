@@ -2,7 +2,7 @@
 
 Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Check your three scores, rerun a saved resume with another model and download a clean Word document, PDF, plain text or a separate evaluation report.
 
-**One template, one confirmation per batch.** Review the extracted candidate details once. Only responsibilities under each client are eligible for rewriting. The dashboard preserves your confirmed summary, skills, profile and other facts.
+**Save each candidate once.** Select their name for future batches and enter only the new job descriptions. Confirm again when you change the source resume. Only responsibilities under each client are eligible for rewriting. The dashboard preserves your confirmed summary, skills, profile and other facts.
 
 [Preview the shared PDF template](examples/Resume-Template.pdf) · [Download the Word example](https://github.com/pogula-disc/astra-resume/raw/main/examples/Resume-Template.docx) · [Sample source text](examples/template.txt)
 
@@ -46,13 +46,28 @@ python -m astra
 
 Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
+## Saved candidates
+
+1. Open **New batch → Saved candidates**. On the first launch after upgrading, the app imports distinct original sources from earlier local batches. It skips fictional tests. Select an imported name and verify it once because older records lack a reusable confirmation. If there is no saved source, choose **+ New candidate**.
+2. Upload a resume or paste its text. New uploads are saved locally as drafts immediately. Pasted text is saved when you start reviewing it. The app uses the candidate name from the resume and keeps the full extracted text, contact information, education, work history, dates, skills and responsibilities.
+3. Click **Review and save profile**. Correct any extraction errors, confirm the details and select **Save candidate profile**. This works without a job description or API key. You can also save during your first generation.
+4. For future applications, choose the saved name and add job descriptions. The app remembers the most recently used profile on restart. Verify the displayed name and email before queuing. Each new generation uses the saved original. Tailored versions never replace it.
+
+### Manage profiles
+
+- **Edit or replace source** updates the chosen profile after you confirm the revised details. Existing jobs keep their copies. To generate from updated information, start a new batch. Rerun uses the source from the original job.
+- **+ New candidate** keeps different people or resume versions separate. Identical sources reuse one record. Matching names with different sources have distinct IDs in the picker.
+- The dashboard **Candidate** filter narrows progress, costs and downloads to one profile.
+- **Delete profile** removes the reusable record and its dashboard grouping. Previously submitted jobs keep their source copies and exports. Deleting an individual generated resume leaves the reusable profile intact.
+- Profiles are local records in this single-user app. Anyone who can access the local app can view them. Back up `~/Astra-Resumes/queue.sqlite` while the app is stopped to preserve your profiles. If you use `ASTRA_HOME`, back up the database in that folder.
+
 ## Generate a batch
 
-1. Choose **New batch**. Paste or upload a source resume. The app extracts candidate details locally, without an API call.
+1. Choose **New batch** and select the saved candidate. You can generate as many batches as needed, with up to 60 active jobs at a time.
 2. Paste a job description and use **+ Add job** for additional postings. You can also select multiple job files or import a UTF-8 CSV using the [template](astra/static/jobs-template.csv). Replace the sample rows before importing. Quote descriptions containing commas or line breaks.
 3. Check the target title and optional hiring client on each posting. The app recognizes common labels such as Job Title, Client, End Client and Company, plus titles written as “Engineer at Example”. Unusual postings may need manual corrections. Clear the client field to omit it. The target client comes from the posting or your entry. Past resume clients stay unchanged.
-4. Choose **Review candidate details**. Check the name, phone, email, LinkedIn, education, clients, job titles and dates. Expand a role to see its detected responsibilities. Use **Correct missing or inaccurate details** and **Update details** if needed. Preview the original text in the shared template.
-5. Choose the model, processing type and reasoning effort. Open **Compare costs and edit assumptions** to compare the whole submission. Confirm the candidate details once and click **Queue**. Wait for the batch to appear on the dashboard. Unsubmitted forms are temporary.
+4. For a new or changed source only, choose **Review candidate details**. Check the name, phone, email, LinkedIn, education, clients, job titles and dates. Expand a role to see its detected responsibilities. Use **Correct missing or inaccurate details** and **Update details** if needed. Preview the original text in the shared template.
+5. Choose the model, processing type and reasoning effort. Open **Compare costs and edit assumptions** to compare the whole submission. Click **Queue**. A confirmed profile skips the candidate check. Wait for the batch to appear on the dashboard. Unsubmitted job descriptions and unsaved corrections are temporary.
 6. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. For Standard processing on a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
 
 ### Queue controls and recovery
@@ -69,9 +84,9 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 - **Rerun** is available on a completed dashboard row and its review page. Choose a model, reasoning effort and processing mode, check the estimated cost and select **Queue new version**. The default rerun uses Astra Extra High with up to three rewrite rounds, or seven paid requests. Lower-cost options include fewer rounds, Quick and Batch.
 - Each rerun gets a new dated batch folder. The previous version remains available under **All batches**. The app shows its score for comparison. Models may grade differently. The source score on a new run comes from reassessing the original.
-- A rerun uses the same job posting, confirmed source and eligible responsibility blocks. Previous bullet wording and fixable gaps guide the writer. The original remains the evidence source. To supply new facts, use **Details → Reuse source resume**, update the source and confirm it for a new submission. Legacy fictional test runs require this fresh confirmation.
+- A rerun uses the same job posting, confirmed source and eligible responsibility blocks. Previous bullet wording and fixable gaps guide the writer. The original remains the evidence source. To supply new facts, use **New batch → Edit or replace source**, update the source and confirm it for a new submission. Legacy fictional test runs require this fresh confirmation.
 - **Delete** asks for confirmation before permanently removing a completed version from local history and deleting the files recorded for that version, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. The app leaves other files and folders alone. If a filesystem error interrupts deletion, correct the problem and retry.
-- When the last job in a batch is deleted, its shared source record is removed. Other batches, including reruns with their own copy of the source and previous writing suggestions, remain independent. Separate downloads, backups, provider records and incurred charges remain. Dashboard cost totals cover retained jobs.
+- When the last job in a batch is deleted, the batch copy of its source is removed. Its saved candidate profile remains available. Other batches, including reruns with their own copy of the source and previous writing suggestions, remain independent. Separate downloads, backups, provider records and incurred charges remain. Dashboard cost totals cover retained jobs.
 
 ### Files and downloads
 
@@ -139,7 +154,7 @@ The table gives the call count **per posting**. A batch of 60 Quick jobs uses up
 2. Check the imported text and reading order. Put headings on separate lines. Keep each role, client, date range and responsibility on its own line. Join any PDF lines that split a single bullet. Repair missing content before continuing.
 3. Select **Review candidate details**. The detector uses English headings, labels and patterns. Review each role and the template preview, including any items marked **Not detected**. The original text controls the final wording. The extracted labels help with checking and never replace or reorder the source. The confirmed candidate name also supplies the filename.
 4. If a role is missing, add a **Professional Experience** heading, use separate **Client**, **Role** and date lines, then put one bullet per responsibility under **Responsibilities**. For education, use an **Education** heading. A missing LinkedIn profile is optional. Correcting the source requires fresh confirmation. If no duties are found, generation waits for a corrected source.
-5. Confirm once for all postings. Review the resulting changes and verify every factual claim. Unsupported edits are rejected. The app flags unchanged responsibility blocks, including when the original is retained.
+5. Confirm once per source version. Review the resulting changes and verify every factual claim. Unsupported edits are rejected. The app flags unchanged responsibility blocks, including when the original is retained.
 
 | Content | Treatment for new dashboard submissions |
 | --- | --- |
@@ -171,7 +186,7 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 
 - The [Responses API](https://developers.openai.com/api/docs/models/gpt-6.2-astra) receives the selected model (default `gpt-6.2-astra`), your chosen reasoning effort (default `xhigh`), strict JSON schemas and `store=false`. No silent model substitution. Your API project needs access and billing.
 - The default Standard workflow can use five billable calls per posting. Quick and Batch use one. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
-- Submitted resumes, postings, detected edit targets, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears the dashboard and pending queue. Exported files are separate.
+- Saved candidate profiles, drafts, submitted resumes, postings, detected edit targets, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears profiles, dashboard history and the pending queue. Exported files are separate.
 - Override the local data directory with `ASTRA_HOME` in `.env` before starting. Switching folders opens a separate history. Keep this directory outside the public repository. Only one server may own a data directory at a time.
 - Import, candidate confirmation, example and exports require no OpenAI call. Live runs send the job posting and resume text, including locked context. Common email, URL and phone patterns in the resume are masked on the model copy. Names, employers, addresses and other sensitive details may remain. Only use material you are authorized to send. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 - Keep the server on loopback. There is no multi-user authentication. Keep private files outside the repository or in the ignored `private/` directory. Never commit a key, a real resume or a confidential posting.
@@ -179,7 +194,9 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 
 ## Development
 
-The browser calls `POST /candidate` locally for extracted facts, the normalized source, a template preview and a revision digest. It submits `POST /queue/confirmed` with that source, the revision, `confirmed: true`, a unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server rechecks the revision and derives responsibility IDs. This route rejects supplied edit IDs and fictional mode. Reusing an ID with the same payload returns the existing batch. It polls `GET /queue` for summaries and fetches full reviews on demand. Queue endpoints require the local `X-Astra: 1` header. Closing a tab does not cancel these server-owned tasks.
+The profile endpoints require the local `X-Astra: 1` header. Use `POST /queue/profiles/draft` to store an imported source, `GET /queue/profiles` to list candidates and `GET /queue/profiles/{key}` to load one. The browser uses `POST /candidate` for correction previews. It confirms a profile with `POST /queue/profiles`, passing the reviewed text, revision and explicit confirmation. Updates also carry the profile ID and previous revision.
+
+For reuse, `POST /queue/profiles/{key}/generate` takes a revision, unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server checks the saved revision and confirmation, then copies the stored source and responsibility IDs into the batch. Reuse the request ID after a lost response. `POST /queue/profiles/{key}/delete` requires the current revision and explicit confirmation. The existing `POST /queue/confirmed` route also saves a reusable profile.
 
 For a completed job, `POST /queue/jobs/{key}/rerun` takes a fresh request ID and optional model, effort, processing, single and rounds settings. Reuse the same request ID when recovering from a lost reply. `POST /queue/jobs/{key}/delete` requires `{"confirmed":true}`. Both routes require the local header.
 
@@ -194,6 +211,7 @@ Tests run offline, including an end-to-end request with simulated OpenAI respons
 
 | File | Responsibility |
 | --- | --- |
+| [profiles.py](astra/profiles.py) | Saved originals, confirmations, historical import and candidate grouping |
 | [candidate.py](astra/candidate.py) | Local extraction, role grouping, confirmation checks and automatic targeting |
 | [layout.py](astra/layout.py) | Section detection, approved blocks, locked text assembly |
 | [model.py](astra/model.py) | Prompts, structured output contracts, API client |

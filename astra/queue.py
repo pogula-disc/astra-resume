@@ -13,6 +13,7 @@ import zipfile
 
 from . import candidate, files, progress, dates, pricing
 from .remote import RemoteBatches
+from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
 from .layout import Layout, PRIVATE
 from .model import AXES, MODEL, TARGET, ServiceError
@@ -74,6 +75,7 @@ class Queue:
         self.tasks = {}
         self.closing = False
         self.unmoved = dates.organize(self.db, self.exports)
+        self.profiles = Profiles(self.db)
         self.remote = RemoteBatches(self)
         self.recover()
 
@@ -108,7 +110,7 @@ class Queue:
         if active + count > LIMIT:
             raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
 
-    def submit(self, batch, *, previous=None):
+    def submit(self, batch, *, previous=None, profile_id=None):
         if batch.processing == "batch" and not batch.single:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard for separate review rounds.")
         key = batch.request_id
@@ -134,6 +136,8 @@ class Queue:
             self.capacity(len(batch.postings))
             self.db.execute("INSERT INTO batches VALUES (?,?,?,?,?)",
                             (key, now, digest, json.dumps(common), folder))
+            if profile_id:
+                self.profiles.link(key, profile_id, touch=previous is None)
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, batch.calibration, used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing)
@@ -147,16 +151,18 @@ class Queue:
         return key
 
     def row(self, key):
-        row = self.db.execute("""SELECT j.*, b.common,b.folder FROM jobs j
-                                 JOIN batches b ON j.batch=b.id WHERE j.id=?""", (key,)).fetchone()
+        row = self.db.execute("""SELECT j.*, b.common,b.folder,p.profile AS profile_id FROM jobs j
+                                 JOIN batches b ON j.batch=b.id LEFT JOIN batch_profiles p ON p.batch=j.batch
+                                 WHERE j.id=?""", (key,)).fetchone()
         if not row:
             raise ValueError("Job not found.")
         return row
 
     def dashboard(self):
         rows = []
-        for r in self.db.execute("""SELECT j.id,batch,title,client,stem,state,started,ended,info,
-                                    b.folder,b.created FROM jobs j JOIN batches b ON j.batch=b.id
+        for r in self.db.execute("""SELECT j.id,j.batch,title,client,stem,state,started,ended,info,
+                                    b.folder,b.created,p.profile AS profile_id FROM jobs j JOIN batches b ON j.batch=b.id
+                                    LEFT JOIN batch_profiles p ON p.batch=j.batch
                                     ORDER BY b.created DESC,j.rowid"""):
             item = dict(r)
             item.update(json.loads(item.pop("info")))
@@ -170,7 +176,8 @@ class Queue:
                 item["target_met"] = (all(scores.get(axis, -1) >= TARGET for axis in AXES)
                                       if scores else item["score"] >= TARGET)
             rows.append(item)
-        return dict(jobs=rows, target=TARGET, now=time.time(), directory=str(self.exports), unmoved=self.unmoved, **self.settings())
+        return dict(jobs=rows, profiles=self.profiles.summaries(), target=TARGET, now=time.time(),
+                    directory=str(self.exports), unmoved=self.unmoved, **self.settings())
 
     def update(self, key, info):
         info["updated"] = time.time()
@@ -221,7 +228,8 @@ class Queue:
         batch = Batch(**settings.model_dump(), resume=source, candidate=common["candidate"],
                       selected=selected, postings=[Posting(title=row["title"], client=row["client"],
                                                           job=row["description"])])
-        return self.submit(batch, previous=dict(id=key, score=result["after"], writing=prior))
+        return self.submit(batch, previous=dict(id=key, score=result["after"], writing=prior),
+                           profile_id=row["profile_id"])
 
     def delete(self, key):
         row = self.row(key)
@@ -249,9 +257,11 @@ class Queue:
             raise ValueError("Could not finish removing the exports. Check file permissions and retry deletion.") from exc
         with self.db:
             self.db.execute("DELETE FROM jobs WHERE id=?", (key,))
-            self.db.execute("""DELETE FROM batches WHERE id=?
+            removed = self.db.execute("""DELETE FROM batches WHERE id=?
                                AND NOT EXISTS (SELECT 1 FROM jobs WHERE batch=?)""",
                             (row["batch"], row["batch"]))
+            if removed.rowcount:
+                self.db.execute("DELETE FROM batch_profiles WHERE batch=?", (row["batch"],))
 
     def retry(self, key):
         row = self.row(key)

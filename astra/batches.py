@@ -57,10 +57,15 @@ class Posting(Strict):
         return "" if value.strip().casefold() in EMPTY else value.strip()
 
 
-class Submission(Options):
+class JobList(Generation):
     processing: Processing = "standard"
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     postings: list[Posting] = Field(min_length=1, max_length=LIMIT)
+
+
+class Submission(JobList, Options):
+    # Preserve the field order used by existing queue request fingerprints.
+    pass
 
 
 class Batch(Submission):

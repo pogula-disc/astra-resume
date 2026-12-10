@@ -182,6 +182,17 @@ def extract(source):
     return profile, selected
 
 
+def verified(source, revision):
+    profile, selected = extract(source)
+    if revision != profile["revision"]:
+        raise ValueError("The source changed. Check the updated candidate details and confirm again.")
+    if not profile["name"]:
+        raise ValueError("Put the candidate name on its own line at the top of the source resume.")
+    if not selected:
+        raise ValueError("No responsibilities found. Add an Experience heading, a role and responsibility bullets.")
+    return profile, selected
+
+
 class Confirmation(Submission):
     # Only the server derives edit targets. No user-supplied line selection is accepted.
     confirmed: Literal[True]
@@ -189,12 +200,6 @@ class Confirmation(Submission):
     calibration: Literal[False] = False
 
     def batch(self):
-        profile, selected = extract(self.resume)
-        if self.revision != profile["revision"]:
-            raise ValueError("The source changed. Check the updated candidate details and confirm again.")
-        if not profile["name"]:
-            raise ValueError("Put the candidate name on its own line at the top of the source resume.")
-        if not selected:
-            raise ValueError("No responsibilities found. Add an Experience heading, a role and responsibility bullets.")
+        profile, selected = verified(self.resume, self.revision)
         fields = self.model_dump(exclude={"revision", "confirmed"})
         return Batch(**fields, candidate=profile["name"], selected=selected)

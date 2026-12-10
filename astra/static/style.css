@@ -120,3 +120,19 @@ dialog .actions{margin-bottom:0}
 #rerunRoundLabel{margin-top:14px}
 #confirmDelete{background:#9b3129;color:white}
 #rerunName,#deleteName{color:var(--dim)}
+.candidateColumn{display:grid;gap:20px;min-width:0}
+#person{margin:16px 0;max-width:100%}
+#personName{font:26px Georgia,serif;margin:6px 0}
+#personSummary{margin:4px 0 15px;white-space:pre-line;color:var(--dim)}
+#savedPreview{margin-top:16px}
+#profileStorage{display:block;margin-top:15px}
+#savedOptions .options{position:static;overflow:visible;max-height:none}
+#sourceForm{padding-top:10px;border-top:1px solid var(--line)}
+#goSettings{margin-top:14px}
+#saveOnly{width:100%}
+#personFilter{max-width:240px!important}
+#saveNotice{font-weight:600}
+@media(max-width:780px){
+  .candidateColumn{display:contents}
+  #savedOptions{order:3;min-width:0}
+}

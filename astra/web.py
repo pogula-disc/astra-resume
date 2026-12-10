@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import candidate, files, sample, progress
+from . import candidate, files, profiles, sample, progress
 from .batches import Batch, Controls, Job, Rerun, parse_csv
 from .queue import Queue, compress
 from .pricing import RATES
@@ -54,7 +54,8 @@ async def local_only(request: Request, call_next):
             return JSONResponse({"error": "Use the local app."}, 403)
     if request.method == "POST":
         size = request.headers.get("content-length", "")
-        limit = 20 * 1024 * 1024 if request.url.path in ("/queue/batches", "/queue/confirmed") else files.LIMIT
+        limit = 20 * 1024 * 1024 if (request.url.path in ("/queue/batches", "/queue/confirmed")
+                                     or request.url.path.endswith("/generate")) else files.LIMIT
         if not size.isdigit() or int(size) > limit:
             return JSONResponse({"error": "Request exceeds its size limit or lacks a length."}, 413)
     response = await call_next(request)
@@ -172,7 +173,43 @@ async def enqueue(body: Batch):
 @app.post("/queue/confirmed", status_code=202)
 async def submit_confirmed(body: candidate.Confirmation):
     require_key()
-    return {"batch": app.state.queue.submit(body.batch())}
+    queue = app.state.queue
+    key = queue.profiles.save(profiles.Save(resume=body.resume, revision=body.revision, confirmed=True))
+    return {"batch": queue.submit(body.batch(), profile_id=key), "profile_id": key}
+
+
+@app.get("/queue/profiles")
+async def list_profiles():
+    return app.state.queue.profiles.summaries()
+
+
+@app.get("/queue/profiles/{key}")
+async def get_profile(key: str):
+    data = app.state.queue.profiles.detail(key)
+    return dict(**data, template=list(files.styled(data["source"])))
+
+
+@app.post("/queue/profiles/draft")
+async def draft_profile(body: Source):
+    return await get_profile(app.state.queue.profiles.draft(body.resume))
+
+
+@app.post("/queue/profiles")
+async def save_profile(body: profiles.Save):
+    return {"id": app.state.queue.profiles.save(body)}
+
+
+@app.post("/queue/profiles/{key}/generate", status_code=202)
+async def from_profile(key: str, body: profiles.Generate):
+    require_key()
+    queue = app.state.queue
+    return {"batch": queue.submit(queue.profiles.batch(key, body), profile_id=key)}
+
+
+@app.post("/queue/profiles/{key}/delete")
+async def delete_profile(key: str, body: profiles.Remove):
+    app.state.queue.profiles.remove(key, body.revision)
+    return {"ok": True}
 
 
 @app.post("/queue/settings")

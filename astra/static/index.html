@@ -13,7 +13,7 @@
 <div class="bar"><h1>Resume queue</h1><button class="primary" id="addBatch">+ New batch</button></div>
 <p class="intro">Close this tab after submission. Standard jobs need the local server running. Once OpenAI accepts a Batch, you can restart the server later to collect results.</p>
 <article class="overview">
-<div class="bar"><label>Date <select id="dayFilter"><option value="">All dates</option></select></label><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
+<div class="bar"><label>Candidate <select id="personFilter"><option value="">All candidates</option></select></label><label>Date <select id="dayFilter"><option value="">All dates</option></select></label><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
 <div id="metrics"></div>
 <progress id="completion" max="1" value="0" aria-label="Finished jobs"></progress>
 <div class="bar"><span id="totals"></span><small id="capacity"></small></div><small id="average"></small><p id="costTotal"></p><small>Estimated USD from reported usage. Older jobs and incomplete calls may lack pricing. Check OpenAI billing for final charges.</small>
@@ -34,17 +34,33 @@
 <section id="inputs">
 <div class="eyebrow">01 / NEW BATCH</div>
 <h1>Tailor your resume.</h1>
-<p class="intro">Use one source resume for up to 60 job descriptions. Confirm your details once for the whole batch. Every resume uses the same single-column template.</p>
+<p class="intro">Save each candidate once. Select their name for future applications and add up to 60 job descriptions at a time.</p>
 <div class="grid setup">
-<article><div class="bar"><h2><label for="resume">Source resume</label></h2><button id="uploadResume">Upload file</button></div>
+<div class="candidateColumn">
+<article>
+<div class="bar"><h2><label for="person">Saved candidates</label></h2><button id="newPerson">+ New candidate</button></div>
+<select id="person"><option value="">New candidate</option></select>
+<div id="savedCard" hidden>
+<p class="eyebrow" id="profileState"></p>
+<h3 id="personName"></h3><p id="personSummary"></p>
+<details id="savedDetails"><summary>View saved source resume</summary><div id="savedPreview"></div></details>
+<div class="tools"><button id="editPerson">Edit or replace source</button><button id="removePerson" class="danger">Delete profile</button></div>
+</div>
+<div id="sourceForm">
+<div class="bar"><h2><label for="resume">Source resume</label></h2><button id="uploadResume">Upload file</button></div>
 <textarea id="resume" maxlength="80000" placeholder="Paste your resume, including section headings and client details."></textarea>
 <small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
 <p id="detected" role="status" class="muted">Your contact, education and work details will be extracted on this computer.</p>
+<div class="tools"><button id="reviewOnly">Review and save profile</button><button id="cancelEdit" hidden>Cancel edit</button></div>
+</div>
+<small id="profileStorage">New uploads are saved locally right away. Pasted resumes are saved when you review them. No job description or API key is needed.</small>
 </article>
+<div id="savedOptions"></div>
+</div>
 <article><div class="bar"><h2>Target jobs <small id="countJobs"></small></h2><button id="addJob">+ Add job</button></div>
 <div class="tools importTools"><button id="uploadJobs">Upload job files</button><button id="importCSV">Import CSV</button><a href="/assets/jobs-template.csv" download>CSV template</a></div>
 <small>Paste one posting per job or import multiple files. Check each suggested title and optional hiring client before queuing.</small>
-<div id="postings"></div>
+<div id="postings"></div><button id="goSettings" hidden>Continue to generation settings →</button>
 </article>
 </div>
 <input type="file" id="resumeFile" accept=".txt,.md,.pdf,.docx" hidden>
@@ -56,8 +72,8 @@
 </section>
 <section id="scope" hidden>
 <div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
-<p class="intro">Check the candidate’s information once. Only the responsibilities under each role will be tailored. The profile, summary, skills and other details stay as supplied.</p>
-<div class="review">
+<p class="intro">Confirm this source once to save the candidate for future applications. Only the responsibilities under each role will be tailored. The profile, summary, skills and other details stay as supplied.</p>
+<div class="review" id="reviewLayout">
 <article>
 <div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
 <details id="correct"><summary>Correct missing or inaccurate details</summary>
@@ -68,7 +84,7 @@
 <div id="facts"></div>
 <details id="templateDetails"><summary>Preview the template with the original text</summary><div id="sourcePreview"></div></details>
 </article>
-<article class="options"><h2>Generation settings</h2><p id="counts"></p><p id="batchSummary"></p>
+<article class="options" id="options"><div id="generation"><h2>Generation settings</h2><p id="counts"></p><p id="batchSummary"></p>
 <label for="modelChoice">Model</label>
 <select id="modelChoice"><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select>
 <label for="processing">OpenAI processing</label>
@@ -88,10 +104,13 @@
 <table><thead><tr><th>Model</th><th>Standard</th><th>Batch</th></tr></thead><tbody id="comparison"></tbody></table>
 <small>Examples use global rates with no cache, regional surcharge or tax. Actual output varies. Batch comparisons use Quick mode. <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">Check pricing</a></small>
 </details></div>
-<label class="check approval"><input type="checkbox" id="confirm"> I confirm the candidate’s contact details, education, clients, titles and dates for this batch.</label>
+</div>
+<div id="approval"><p id="saveNotice"></p>
+<label class="check approval"><input type="checkbox" id="confirm"> I confirm the candidate’s details and want to save this source for future resumes.</label></div>
 <p id="approvalHint" role="status" class="muted"></p>
+<button class="primary" id="saveOnly" hidden disabled>Save candidate profile</button>
 <button class="primary" id="run" disabled>Queue batch →</button>
-<p class="muted">The app stores inputs and results locally. Generation sends resume text, the target title and job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
+<p class="muted" id="generationPrivacy">Generation sends resume text, the target title and job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
 </article></div>
 </section>
 <section id="result" hidden>
@@ -129,7 +148,7 @@
 <h2 id="deleteHeading">Delete this resume permanently?</h2>
 <p id="deleteName"></p>
 <p>This removes the dashboard entry and its saved Word, PDF, text and report files, including edits at those paths. Its cost drops out of dashboard totals. This cannot be undone.</p>
-<p class="muted">Other versions, separate downloads, provider records and earlier charges are unaffected.</p>
+<p class="muted">Saved candidate profiles, other versions, separate downloads, provider records and earlier charges are unaffected.</p>
 <p id="deleteError" class="warn" role="alert" hidden></p>
 <div class="actions"><button id="cancelDelete" autofocus>Keep resume</button><button class="danger" id="confirmDelete">Delete permanently</button></div>
 </dialog>
