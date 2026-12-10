@@ -165,6 +165,12 @@ def assemble(source, layout, calibration, initial, best, changes, history, stop,
                   before=initial.score, after=best.score, scores=best.scores, resume=final, edits=edits,
                   original_terms=terms(initial, source), final_terms=terms(best, final),
                   initial=initial.model_dump(), final=best.model_dump())
+    changed = {edit["line"] for edit in edits}
+    untouched = [i+1 for i, slot in layout.slots.items()
+                 if slot.kind == "responsibility" and i+1 not in changed]
+    if untouched and edits:
+        result["coverage_warning"] = ("Some responsibilities kept their original wording. "
+                                      "Check source blocks starting on lines " + ", ".join(map(str, untouched)) + ".")
     result["report"] = report(result)
     return result
 
@@ -191,6 +197,8 @@ def report(r):
     out.append("4. Exact Changes to Make")
     for e in r["edits"]:
         out += [f"Replace {e['kind']} starting at source line {e['line']}", "Remove", *e["before"], "Use", *e["after"], ""]
+    if r.get("coverage_warning"):
+        out.append(r["coverage_warning"])
     if not r["edits"]:
         out.append("Original retained. No changes were selected after scoring.")
     out += ["", "5. Final Quality Check", new["quality"], "Recruiter scan", new["recruiter_scan"], "Keyword recheck"]

@@ -1,0 +1,29 @@
+Alex Morgan
+Senior Software Engineer
+Austin, TX  |  (512) 555-0140  |  alex@example.org  |  linkedin.com/in/alex-example
+
+Professional Summary
+Backend engineer specializing in payment reliability and inventory systems. Builds Python APIs, tunes PostgreSQL queries and helps operations teams resolve failed orders.
+
+Technical Skills
+Languages and frameworks  |  Python, SQL, FastAPI
+Data and infrastructure  |  PostgreSQL, Redis, AWS, Docker
+Testing and operations  |  pytest, integration testing, production monitoring
+
+Professional Experience
+Client: Northwind Retail
+Senior Software Engineer  |  March 2022 – Present
+• Built FastAPI services that validate orders and record payment status in PostgreSQL.
+• Introduced idempotency keys for payment retries, reducing duplicate orders by 42%.
+• Added integration tests for delayed payment responses and duplicate callbacks.
+• Worked with support engineers to trace failed orders using a shared request ID.
+
+Client: Harbor Supply
+Software Engineer  |  July 2019 – February 2022
+• Cut inventory report runtime from 12 minutes to 3 minutes by revising SQL joins and adding PostgreSQL indexes.
+• Built a Python reconciliation job that flagged discrepancies between warehouse stock and shipment records.
+• Created regression tests for partial shipments and returns before releasing changes to the reporting service.
+
+Education
+Bachelor of Science in Computer Science
+Example University  |  Austin, TX  |  May 2019

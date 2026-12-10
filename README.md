@@ -2,6 +2,10 @@
 
 Tailor one resume to **up to 60 job descriptions** with your choice of four models. **GPT-6.2 Astra with Extra High reasoning** is the default. Review the proposed changes for each client, see what still costs points, and download a clean Word document, PDF, plain text or a separate evaluation report.
 
+**One template, one confirmation per batch.** Review the extracted candidate details once. Only responsibilities under each client are eligible for rewriting. The dashboard preserves your confirmed summary, skills, profile and other facts.
+
+[Preview the shared PDF template](examples/Resume-Template.pdf) · [Download the Word example](https://github.com/pogula-disc/astra-resume/raw/main/examples/Resume-Template.docx) · [Sample source text](examples/template.txt)
+
 Queue your jobs and close the tab. Return to the dashboard to filter by date, open resumes in your browser and check estimated costs. Keep the server running for Standard processing. For lower rates, choose OpenAI Batch if you can wait up to 24 hours.
 
 The app aims for 100/100 on its own rubric. Employers use different screening systems. A perfect internal score cannot guarantee an external score or an interview.
@@ -44,11 +48,12 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ## Generate a batch
 
-1. Choose **New batch**. Paste or upload a source resume. Verify the candidate name used for filenames. The app suggests the first line.
+1. Choose **New batch**. Paste or upload a source resume. The app extracts candidate details locally, without an API call.
 2. Paste a job description and use **+ Add job** for additional postings. You can also select multiple job files or import a UTF-8 CSV using the [template](astra/static/jobs-template.csv). Replace the sample rows before importing. Quote descriptions containing commas or line breaks.
 3. Check the target title and optional hiring client on each posting. The app recognizes common labels such as Job Title, Client, End Client and Company, plus titles written as “Engineer at Example”. Unusual postings may need manual corrections. Clear the client field to omit it. The target client comes from the posting or your entry. Past resume clients stay unchanged.
-4. Choose **Review editable lines** once for the entire batch. Choose the model, processing type and reasoning effort. Open **Compare costs and edit assumptions** to compare the whole submission before confirming your selections. Click **Queue** and wait for the batch to appear on the dashboard. Unsubmitted forms are temporary.
-5. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. For Standard processing on a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
+4. Choose **Review candidate details**. Check the name, phone, email, LinkedIn, education, clients, job titles and dates. Expand a role to see its detected responsibilities. Use **Correct missing or inaccurate details** and **Update details** if needed. Preview the original text in the shared template.
+5. Choose the model, processing type and reasoning effort. Open **Compare costs and edit assumptions** to compare the whole submission. Confirm the candidate details once and click **Queue**. Wait for the batch to appear on the dashboard. Unsubmitted forms are temporary.
+6. You can now close the tab or browser. Return to [the dashboard](http://127.0.0.1:8765) at any time. For Standard processing on a Mac you can launch with `caffeinate -i python -m astra` to prevent idle system sleep while the server runs. Keep the laptop open, connected to the internet and powered on.
 
 ### Queue controls and recovery
 
@@ -76,7 +81,7 @@ Unsafe characters are removed and very long components shortened. Test mode adds
 
 ## Choose cost and turnaround
 
-A local group of 1–60 postings can use either processing option. Choose under **Review editable lines → Rewrite settings → OpenAI processing**.
+A local group of 1–60 postings can use either processing option. Choose under **Review candidate details → Generation settings → OpenAI processing**.
 
 - **Standard** starts as local workers become available. Try **Sol + Quick + Low** for time-sensitive work. Review a sample before running all 60.
 - **Batch** uses the [OpenAI Batch API](https://developers.openai.com/api/docs/guides/batch) at half the global Standard token rates. Use it for independent Quick rewrites that can wait up to 24 hours. You can keep Astra Extra High with this discount. Separate review rounds require Standard because later calls depend on earlier results.
@@ -124,19 +129,20 @@ The table gives the call count **per posting**. A batch of 60 Quick jobs uses up
 
 1. Paste or upload both documents. Supported inputs include DOCX, text PDFs, UTF-8 TXT and Markdown. Use the [example resume](examples/resume.txt) and [job posting](examples/job.txt) for a first run.
 2. Check the imported text and reading order. Put headings on separate lines. Keep each role, client, date range and responsibility on its own line. Join any PDF lines that split a single bullet. Repair missing content before continuing.
-3. Select **Review editable lines**. Check only the lines that can change. Uncheck anything misclassified. Check that each client has the intended bullets selected. The detector uses common English headings and patterns and can miss unusual layouts.
-4. Choose the workflow and reasoning effort, confirm the selection, and select **Queue**. Wait for the dashboard to acknowledge submission. Review the before/after changes, remaining deductions and every factual claim.
-5. Download the resume and, separately, the full report. To address missing evidence, add verified details to the appropriate original role and run again.
+3. Select **Review candidate details**. The detector uses English headings, labels and patterns. Review each role and the template preview, including any items marked **Not detected**. The original text controls the final wording. The extracted labels help with checking and never replace or reorder the source. The confirmed candidate name also supplies the filename.
+4. If a role is missing, add a **Professional Experience** heading, use separate **Client**, **Role** and date lines, then put one bullet per responsibility under **Responsibilities**. For education, use an **Education** heading. A missing LinkedIn profile is optional. Correcting the source requires fresh confirmation. If no duties are found, generation waits for a corrected source.
+5. Confirm once for all postings. Review the resulting changes and verify every factual claim. Unsupported edits are rejected. The app flags unchanged responsibility blocks, including when the original is retained.
 
-| Content | Treatment |
+| Content | Treatment for new dashboard submissions |
 | --- | --- |
-| Professional Summary | Rewrite selected text for relevance, supported scope and impact |
-| Technical Skills | Prioritize relevant skills and reorganize categories |
-| Responsibilities under each client | Rewrite selected bullets within that block, combining repetitive ones when useful |
-| Name, contact details, profile, links, client and employer names, job titles, locations, all employment and education dates, credentials and other unselected lines | Copy from the reviewed source in order |
-| Source formatting | Rebuild as a single column with standard headings, readable type and selectable text |
+| Responsibilities under each client | Tailor detected duties using evidence from the same block |
+| Professional summary, technical skills and profile | Keep the confirmed wording |
+| Contact details, links, employers, clients, titles, locations, dates, education, credentials and remaining sections | Copy from the confirmed source in order |
+| Browser, Word and PDF | Use one single-column design with a prominent name, teal section headings, fine rules and hanging bullet indents |
 
-The app never replaces the entire resume with model output. It groups adjacent approved lines into numbered blocks. Python rejects edits outside those blocks and reconstructs the resume from the original and accepted replacements. A separate Profile stays fixed. Job titles stay fixed even when the target role uses a different title. Missing sections are never inserted automatically.
+The server derives responsibility blocks automatically and rejects model edits outside those blocks. A source revision check prevents approval from carrying over after a correction. Inline responsibility headings may be split from the following text before review. A role with no detected duties keeps its original text. No missing experience is invented. Older queued jobs and retries retain their original edit scope. Use **Reuse source resume** for the new confirmation workflow.
+
+The template applies to new exports and browser previews. Fonts, wrapping and page breaks can vary by viewer. Existing downloaded and saved Word and PDF files are left intact.
 
 **The reviewed text is the preservation boundary.** Imports can flatten tables, reorder PDF text or omit images and unusual Word elements. DOCX header and footer text can appear in the body. Check all names, dates and links in the preview. Exports normalize spacing and do not preserve the original template. No score, watermark or generated footer is added. Use Word or TXT if the PDF font cannot represent a character. For a scanned document, paste verified text.
 
@@ -150,32 +156,33 @@ In separate review mode the best reviewed version wins, with the sum of scores b
 
 Normal mode instructs the writer to use only supplied facts. Checks reject unsupported new numeric tokens, long copied JD phrases, invalid source references, cross-block responsibility citations and claims flagged by the reviewer. These checks cannot prove factual accuracy. Verify every bullet, especially technology, ownership, dates and metrics.
 
-**Fictional test mode** is explicitly opt-in under rewrite settings. It permits invented details within selected blocks for grading experiments only. The interface, report and filenames identify these tests. Never submit fictional claims for employment.
 
 ## API usage and privacy
 
 - The [Responses API](https://developers.openai.com/api/docs/models/gpt-6.2-astra) receives the selected model (default `gpt-6.2-astra`), your chosen reasoning effort (default `xhigh`), strict JSON schemas and `store=false`. No silent model substitution. Your API project needs access and billing.
 - The browser defaults to one billable call per posting. Extra High reasoning can be slow and expensive. Review [pricing](https://openai.com/api/pricing/) and account limits before running.
-- Submitted resumes, postings, selected lines, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears the dashboard and pending queue. Exported files are separate.
+- Submitted resumes, postings, detected edit targets, job progress and results persist locally in plain text in `~/Astra-Resumes/queue.sqlite` and the export directory. Use a private, protected folder. There is no automatic expiration. To remove local history, stop the app first and remove only data you no longer need. Removing the database clears the dashboard and pending queue. Exported files are separate.
 - Override the local data directory with `ASTRA_HOME` in `.env` before starting. Switching folders opens a separate history. Keep this directory outside the public repository. Only one server may own a data directory at a time.
-- Import, permission review, example and exports require no OpenAI call. Live runs send the job posting and resume text, including locked context. Common email, URL and phone patterns in the resume are masked on the model copy. Names, employers, addresses and other sensitive details may remain. Only use material you are authorized to send. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
+- Import, candidate confirmation, example and exports require no OpenAI call. Live runs send the job posting and resume text, including locked context. Common email, URL and phone patterns in the resume are masked on the model copy. Names, employers, addresses and other sensitive details may remain. Only use material you are authorized to send. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 - Keep the server on loopback. There is no multi-user authentication. Keep private files outside the repository or in the ignored `private/` directory. Never commit a key, a real resume or a confidential posting.
 - Each input file is limited to 5 MB. PDFs must be unlocked and at most 30 pages. Resume text is limited to 80,000 characters and 1,800 lines. Job descriptions are limited to 45,000 characters.
 
 ## Development
 
-The browser submits `POST /queue/batches` with a unique 32-character lowercase hexadecimal request ID, candidate name, source resume, selected line IDs, settings (including `model` and `processing` set to `standard` or `batch`) and 1–60 postings. Reusing an ID with the same payload returns the existing batch. It polls `GET /queue` for summaries and fetches full reviews on demand. Queue endpoints require the local `X-Astra: 1` header. Closing a tab does not cancel these server-owned tasks.
+The browser calls `POST /candidate` locally for extracted facts, the normalized source, a template preview and a revision digest. It submits `POST /queue/confirmed` with that source, the revision, `confirmed: true`, a unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server rechecks the revision and derives responsibility IDs. This route rejects supplied edit IDs and fictional mode. Reusing an ID with the same payload returns the existing batch. It polls `GET /queue` for summaries and fetches full reviews on demand. Queue endpoints require the local `X-Astra: 1` header. Closing a tab does not cancel these server-owned tasks.
 
-For backward compatibility, direct clients may still use `POST /run/live`, a connection-bound newline-delimited JSON stream that stops on disconnect. Each event has a type and elapsed seconds. Only the final result contains the resume. Legacy `POST /run` returns a single JSON response and retains its iterative default for existing integrations. Both accept `single` (boolean), `effort` (low, medium, high or xhigh), `rounds`, `resume`, `job`, `selected` and `calibration`. Set `single: true` to use one request. Both routes require the local `X-Astra: 1` header.
+Legacy integrations may still submit explicit edit IDs to `POST /queue/batches`. This older interface can edit selected summaries and skills. Direct clients may also use `POST /run/live`, a connection-bound newline-delimited JSON stream that stops on disconnect. Each event has a type and elapsed seconds. Only the final result contains the resume. Legacy `POST /run` returns a single JSON response and retains its iterative default for existing integrations. Both accept `single` (boolean), `effort` (low, medium, high or xhigh), `rounds`, `resume`, `job`, `selected` and `calibration`. Set `single: true` to use one request. Both routes require the local `X-Astra: 1` header.
 
 ```bash
 python -m unittest discover -v
+for js in astra/static/*.js; do node --check "$js"; done
 ```
 
 Tests run offline, including an end-to-end request with simulated OpenAI responses. The offline example is never used as a fallback for live failures.
 
 | File | Responsibility |
 | --- | --- |
+| [candidate.py](astra/candidate.py) | Local extraction, role grouping, confirmation checks and automatic targeting |
 | [layout.py](astra/layout.py) | Section detection, approved blocks, locked text assembly |
 | [model.py](astra/model.py) | Prompts, structured output contracts, API client |
 | [engine.py](astra/engine.py) | Validation, iteration, score calculation and report |

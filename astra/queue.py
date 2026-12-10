@@ -273,6 +273,8 @@ class Queue:
         self.pause_for_api_error(result["stop"])
         if result["stop"].startswith("Interrupted"):
             info["warning"] = result["stop"]
+        if result.get("coverage_warning"):
+            info["warning"] = (info.get("warning", "") + " " + result["coverage_warning"]).strip()
         info.update(phase="Saving files", detail="", score=result["after"], before=result["before"],
                     changed=bool(result["edits"]), updated=time.time())
         with self.db:

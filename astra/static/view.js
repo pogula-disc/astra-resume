@@ -28,13 +28,7 @@ async function openResume(){
   document.title=$("name").textContent=data.stem;
   if(data.calibration)warn("Fictional test resume. Do not submit.");
   if(data.warning)warn(data.warning);
-  const headings=/^(professional summary|summary|technical skills|skills|professional experience|experience|work experience|education|profile|certifications):?$/i;
-  let first=true;
-  for(const line of data.resume.split("\n")){
-    if(!line.trim())continue;
-    const node=document.createElement(first?"h1":headings.test(line.trim())?"h2":"p");
-    node.textContent=line;$("paper").append(node);first=false;
-  }
+  renderResume($("paper"), data.template);
   display(false);
   $("print").onclick=()=>window.print();
   if(data.formats.includes("docx")){

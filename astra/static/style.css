@@ -13,13 +13,12 @@ button:disabled{opacity:.5;cursor:default}button:focus-visible,textarea:focus-vi
 textarea{display:block;width:100%;min-height:270px;resize:vertical;border:1px solid var(--line);border-radius:9px;margin:18px 0 9px;padding:16px;font:15px/1.6 system-ui;color:inherit;background:#fcfdfd}
 small,.muted{font-size:14px;color:var(--dim)}.actions{margin:24px 0 16px}details{border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:650}
 #notice,.warn{background:#fff1d8;color:#714306;border-radius:9px;padding:14px;margin-bottom:18px;overflow-wrap:anywhere}
-#notice{position:sticky;top:8px;z-index:3}#lines{margin-top:20px}.line{display:grid;grid-template-columns:34px 114px minmax(0,1fr);gap:6px;padding:8px 4px;border-top:1px solid #e7edeb;font-size:14px;white-space:pre-wrap}
-.line:has(:checked){background:#edf8f3}.line span:first-child{color:var(--dim)}.line small{font-size:12px}.line label{font-size:12px;color:var(--green);cursor:pointer}
+#notice{position:sticky;top:8px;z-index:3}
 input{accent-color:var(--green)}.check{display:flex;gap:8px;align-items:baseline;margin:14px 0}select{display:block;margin-top:8px;width:100%}.options{position:sticky;top:18px}
 .scores{grid-template-columns:repeat(4,1fr);gap:12px}.score{font-size:14px}.score b{font:35px Georgia;display:block;margin-top:8px}.score:first-child{background:#143b39;color:white}
-pre{font:14px/1.65 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}#preview{font:16px/1.6 Georgia,serif}
+pre{font:14px/1.65 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}
 del,ins{display:block;white-space:pre-wrap;font-size:14px;padding:10px;text-decoration:none}del{background:#fff2ed}ins{background:#eaf7ef}
-@media(max-width:780px){main{padding-top:28px}.grid,.review{grid-template-columns:1fr}.scores{grid-template-columns:1fr 1fr}.line{grid-template-columns:28px 1fr}.line span:last-child{grid-column:2}article,.score{padding:16px}textarea{min-height:170px}.options{position:static}}
+@media(max-width:780px){main{padding-top:28px}.grid,.review{grid-template-columns:1fr}.scores{grid-template-columns:1fr 1fr}article,.score{padding:16px}textarea{min-height:170px}.options{position:static}}
 .options label:not(.check){display:block;margin-top:14px}
 .options{max-height:calc(100vh - 36px);overflow:auto}
 #timing{color:var(--green);font-weight:600}
@@ -68,9 +67,6 @@ code,#timing,#resultTitle{overflow-wrap:anywhere}
 .viewer header strong{max-width:100%}
 .viewer iframe{width:100%;height:calc(100vh - 77px);min-height:65vh;border:0}
 #paper{max-width:816px;margin:22px auto;padding:clamp(18px,5vw,68px);border-radius:3px;color:#172c46}
-#paper h1{font:bold 28px system-ui;letter-spacing:normal}
-#paper h2{font-size:17px;margin:22px 0 6px;color:var(--green)}
-#paper p{font-size:15px;white-space:pre-wrap;margin:6px 0}
 .openResume{background:var(--green);color:white;border-radius:9px;padding:9px 12px;font-size:14px;text-decoration:none;font-weight:600}
 .openResume:hover{background:#06483f}
 #priceBox{background:#edf5f1;padding:13px;border-radius:10px;margin:12px 0;font-size:14px}
@@ -84,3 +80,28 @@ code,#timing,#resultTitle{overflow-wrap:anywhere}
 @media(max-width:900px){#board .jobMain{grid-template-columns:1fr 1fr}}
 @media(max-width:540px){#board .jobMain{grid-template-columns:1fr}}
 @media print{.viewer header,.viewer iframe,.viewer #warning{display:none!important}.viewer #paper{display:block!important;padding:0;border:none;box-shadow:none;margin:0}.viewer{background:white}}
+#correct{margin:15px 0;color:#17473f}
+#correct label{display:block;margin-top:12px}
+.facts{display:grid;grid-template-columns:minmax(90px,30%) minmax(0,1fr);gap:8px 14px;margin:10px 0 20px}
+.facts dt{color:var(--dim);font-size:14px}
+.facts dd{white-space:pre-wrap;margin:0;font-weight:550}
+.facts .missing{color:#697681;font-style:italic;font-weight:400}
+.education,.originalDetails{white-space:pre-wrap;margin:8px 0 22px}
+.originalDetails{font-size:14px;line-height:1.6;margin:4px 0 12px}
+.roleCard{margin:16px 0;border:1px solid var(--line);border-radius:12px;padding:18px}
+.roleCard details{color:#164a41;font-size:14px;padding-bottom:0}
+.approval{background:#eaf5ef;padding:14px;border-radius:10px}
+#run{width:100%}
+#approvalHint:empty{display:none}
+#sourcePreview,#preview{margin-top:20px}
+.resumeSheet{font:10.5pt/15pt Arial,sans-serif;color:#203346;overflow-wrap:anywhere}
+.resumeSheet>*{white-space:pre-wrap;margin:0 0 4pt;letter-spacing:normal;orphans:2;widows:2}
+.resumeSheet .resume-name{font:bold 29pt/34pt Georgia,serif;color:#162f48;letter-spacing:normal}
+.resumeSheet .resume-contact{font:10pt/14pt Arial,sans-serif;color:#40566b;margin-bottom:2pt}
+.resumeSheet .resume-section{font:bold 13pt/17pt Arial,sans-serif;color:#096659;border-bottom:.5pt solid #9ebeb8;padding-bottom:1pt;margin:13pt 0 5pt}
+.resumeSheet .resume-client{font:bold 12pt/16pt Arial,sans-serif;color:#162f48;margin:9pt 0 2pt}
+.resumeSheet .resume-role{font:bold 11pt/15pt Arial,sans-serif;color:#253e56;margin:1pt 0 3pt}
+.resumeSheet .resume-label{font:bold 10pt/14pt Arial,sans-serif;color:#466073;margin:3pt 0 2pt}
+.resumeSheet .resume-bullet{padding-left:14pt;text-indent:-14pt}
+.resumeSheet>:not(.resume-body):not(.resume-bullet){break-after:avoid}
+@media print{@page{size:letter;margin:.7in .8in}}

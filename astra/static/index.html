@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script>
+<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/app.js"></script>
 </head>
 <body>
 <header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Extra High</span></div></header>
@@ -34,13 +34,12 @@
 <section id="inputs">
 <div class="eyebrow">01 / NEW BATCH</div>
 <h1>Tailor your resume.</h1>
-<p class="intro">Use one source resume for up to 60 job descriptions. Each job gets its own review and named files.</p>
+<p class="intro">Use one source resume for up to 60 job descriptions. Confirm your details once for the whole batch. Every resume uses the same single-column template.</p>
 <div class="grid setup">
 <article><div class="bar"><h2><label for="resume">Source resume</label></h2><button id="uploadResume">Upload file</button></div>
 <textarea id="resume" maxlength="80000" placeholder="Paste your resume, including section headings and client details."></textarea>
 <small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
-<label class="field">Candidate name for filenames<input id="candidate" maxlength="160" placeholder="First and last name"></label>
-<small>Check the name suggested from the first line. Changing this field affects filenames only.</small>
+<p id="detected" role="status" class="muted">Your contact, education and work details will be extracted on this computer.</p>
 </article>
 <article><div class="bar"><h2>Target jobs <small id="countJobs"></small></h2><button id="addJob">+ Add job</button></div>
 <div class="tools importTools"><button id="uploadJobs">Upload job files</button><button id="importCSV">Import CSV</button><a href="/assets/jobs-template.csv" download>CSV template</a></div>
@@ -51,17 +50,25 @@
 <input type="file" id="resumeFile" accept=".txt,.md,.pdf,.docx" hidden>
 <input type="file" id="jobFiles" accept=".txt,.md,.pdf,.docx" multiple hidden>
 <input type="file" id="csvFile" accept=".csv" hidden>
-<div class="actions"><button class="primary" id="inspect">Review editable lines →</button><button id="demo">View offline example</button></div>
+<div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted"></p>
-<details><summary>What stays fixed?</summary><p>Only selected summary, technical skills and client responsibility lines can change. Check imported text for missing details or unusual headings. The export uses a fresh single-column layout. Your reviewed text is the source of truth.</p></details>
+<details><summary>What stays fixed?</summary><p>Only the responsibilities under each role can change. Contact details, profile, summary, skills, employers, clients, job titles, dates, education and all other sections stay as confirmed. Check imported text for missing details.</p></details>
 </section>
 <section id="scope" hidden>
-<div class="eyebrow">02 / EDIT PERMISSIONS</div><h1>Check your resume.</h1>
-<p class="intro">Only checked lines can change. Uncheck any profile, title, project, client or other detail that was misclassified. Check each client’s bullets.</p>
+<div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
+<p class="intro">Check the candidate’s information once. Only the responsibilities under each role will be tailored. The profile, summary, skills and other details stay as supplied.</p>
 <div class="review">
-<article><div class="bar"><h2>Source lines</h2><button id="back">Edit inputs</button></div><div id="lines"></div></article>
-<article class="options"><h2>Rewrite settings</h2><p id="counts"></p><p id="batchSummary"></p>
-<p class="muted">Missing a section? Go back and put its heading on a separate line. Use Professional Summary, Technical Skills and Professional Experience.</p>
+<article>
+<div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
+<details id="correct"><summary>Correct missing or inaccurate details</summary>
+<label for="corrections">Edit the source text and refresh the details below. Keep each role, date range and responsibility on separate lines. Use bullets under each role.</label>
+<textarea id="corrections" maxlength="80000"></textarea>
+<button id="refresh" type="button">Update details</button>
+</details>
+<div id="facts"></div>
+<details id="templateDetails"><summary>Preview the template with the original text</summary><div id="sourcePreview"></div></details>
+</article>
+<article class="options"><h2>Generation settings</h2><p id="counts"></p><p id="batchSummary"></p>
 <label for="modelChoice">Model</label>
 <select id="modelChoice"><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select>
 <label for="processing">OpenAI processing</label>
@@ -81,9 +88,8 @@
 <table><thead><tr><th>Model</th><th>Standard</th><th>Batch</th></tr></thead><tbody id="comparison"></tbody></table>
 <small>Examples use global rates with no cache, regional surcharge or tax. Actual output varies. Batch comparisons use Quick mode. <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">Check pricing</a></small>
 </details></div>
-<details><summary>Fictional test resumes</summary><label class="check"><input id="cal" type="checkbox"> Allow invented claims for a grading experiment only</label></details>
-<p id="warning" class="warn" hidden>Test documents can include fictional claims. Never submit these for employment.</p>
-<label class="check"><input type="checkbox" id="confirm"> I checked the imported text and selected only summary, skills and responsibilities.</label>
+<label class="check approval"><input type="checkbox" id="confirm"> I confirm the candidate’s contact details, education, clients, titles and dates for this batch.</label>
+<p id="approvalHint" role="status" class="muted"></p>
 <button class="primary" id="run" disabled>Queue batch →</button>
 <p class="muted">The app stores inputs and results locally. Generation sends resume text, the target title and job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
 </article></div>
@@ -95,7 +101,7 @@
 <div id="scores" class="scores"></div>
 <p class="muted">The projection uses the lowest of the three scores. Each is an internal estimate. Verify all claims before applying.</p>
 <div class="actions" id="downloads"><button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Full report</button><button id="again">Back to inputs</button></div>
-<div class="grid results"><article><h2>Resume preview</h2><pre id="preview"></pre></article>
+<div class="grid results"><article><h2>Resume preview</h2><div id="preview"></div></article>
 <article><h2>Review notes</h2><p id="reason"></p><h3>Remaining deductions</h3><div id="gaps"></div>
 <details id="targetDetails"><summary>Target posting and settings</summary><p id="targetSettings"></p><pre id="targetText"></pre></details>
 <details open><summary id="changeCount"></summary><div id="changes"></div></details>

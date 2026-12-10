@@ -17,7 +17,6 @@ EMPTY = {"", "-", "none", "null", "unknown", "n/a", "na", "not specified", "not 
 class Options(Strict):
     model: ModelName = MODEL
     resume: str = Field(min_length=1, max_length=80000)
-    selected: list[int]
     rounds: int = Field(default=3, ge=1, le=5)
     calibration: bool = False
     single: bool = True
@@ -25,6 +24,7 @@ class Options(Strict):
 
 
 class Job(Options):
+    selected: list[int]
     job: str = Field(min_length=1, max_length=45000)
     single: bool = False  # Existing direct API callers use separate review rounds.
 
@@ -47,11 +47,15 @@ class Posting(Strict):
         return "" if value.strip().casefold() in EMPTY else value.strip()
 
 
-class Batch(Options):
+class Submission(Options):
     processing: Processing = "standard"
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
-    candidate: str = Field(min_length=1, max_length=160)
     postings: list[Posting] = Field(min_length=1, max_length=LIMIT)
+
+
+class Batch(Submission):
+    candidate: str = Field(min_length=1, max_length=160)
+    selected: list[int]
 
 
 class Controls(Strict):

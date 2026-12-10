@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import files, sample, progress
+from . import candidate, files, sample, progress
 from .batches import Batch, Controls, Job, parse_csv
 from .queue import Queue, compress
 from .pricing import RATES
@@ -54,7 +54,7 @@ async def local_only(request: Request, call_next):
             return JSONResponse({"error": "Use the local app."}, 403)
     if request.method == "POST":
         size = request.headers.get("content-length", "")
-        limit = 20 * 1024 * 1024 if request.url.path == "/queue/batches" else files.LIMIT
+        limit = 20 * 1024 * 1024 if request.url.path in ("/queue/batches", "/queue/confirmed") else files.LIMIT
         if not size.isdigit() or int(size) > limit:
             return JSONResponse({"error": "Request exceeds its size limit or lacks a length."}, 413)
     response = await call_next(request)
@@ -110,6 +110,13 @@ def preview(body: Source):
     return inspect(body.resume)
 
 
+@app.post("/candidate")
+def candidate_details(body: Source):
+    source = candidate.prepare(body.resume)
+    profile, _ = candidate.extract(source)
+    return dict(**profile, source=source, template=list(files.styled(source)))
+
+
 @app.post("/run")
 def tailor(body: Job):
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
@@ -125,7 +132,8 @@ async def live(body: Job):
 
 @app.get("/demo")
 def demo():
-    return sample.demo()
+    result = sample.demo(responsibilities_only=True)
+    return dict(**result, template=list(files.styled(result["resume"])))
 
 
 @app.post("/download")
@@ -161,6 +169,12 @@ async def enqueue(body: Batch):
     return {"batch": app.state.queue.submit(body)}
 
 
+@app.post("/queue/confirmed", status_code=202)
+async def submit_confirmed(body: candidate.Confirmation):
+    require_key()
+    return {"batch": app.state.queue.submit(body.batch())}
+
+
 @app.post("/queue/settings")
 async def controls(body: Controls):
     if body.paused is False:
@@ -172,8 +186,11 @@ async def controls(body: Controls):
 @app.get("/queue/jobs/{key}")
 async def detail(key: str):
     row = app.state.queue.row(key)
+    result = json.loads(row["result"]) if row["result"] else None
+    if result:
+        result["template"] = list(files.styled(result["resume"]))
     return dict(common=json.loads(row["common"]), job=row["description"], title=row["title"],
-                client=row["client"], result=json.loads(row["result"]) if row["result"] else None)
+                client=row["client"], result=result)
 
 
 @app.get("/queue/jobs/{key}/preview")
@@ -183,7 +200,8 @@ async def saved_preview(key: str):
         raise ValueError("This resume is not ready to preview.")
     result, info = json.loads(row["result"]), json.loads(row["info"])
     return dict(stem=row["stem"], formats=info["formats"], warning=info["warning"],
-                resume=result["resume"], calibration=result.get("calibration", False))
+                resume=result["resume"], template=list(files.styled(result["resume"])),
+                calibration=result.get("calibration", False))
 
 
 @app.post("/queue/jobs/{key}/{action}")

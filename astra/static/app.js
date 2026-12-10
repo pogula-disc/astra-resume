@@ -12,7 +12,7 @@ function button(text, fn, cls) {
   return b;
 }
 let view = "inputs", busy = false, board = null, result, saved = null, example = false;
-let lastSubmission = null, autoName = true, sourceSelection = null;
+let lastSubmission = null, profile = null, detectTimer;
 const expanded = new Set();
 function screen(id) {
   view = id;
@@ -65,12 +65,21 @@ function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2,"0");
 }
-const firstLine = text => text.split(/\r?\n/).map(x=>x.trim()).find(Boolean) || "";
-function suggestName() {
-  if (autoName) $("candidate").value = firstLine($("resume").value).replace(/^#+\s*|^name\s*:\s*/gi,"").split(/[|\t]/)[0].trim().slice(0,160);
-}
-$("candidate").oninput = () => {autoName = !$("candidate").value;};
-$("resume").oninput = () => {sourceSelection = null; suggestName();};
+$("resume").oninput = () => {
+  profile=null;
+  $("confirm").checked=false;
+  clearTimeout(detectTimer);
+  const source=$("resume").value;
+  $("detected").textContent=source.trim()?"Reading candidate details locally…":"Upload or paste a source resume.";
+  if (!source.trim())return;
+  detectTimer=setTimeout(async()=>{
+    try{
+      const data=await request("/candidate",{resume:source});
+      if($("resume").value===source)$("detected").textContent=(data.name||"Name not detected")+" · "+
+        data.roles.length+" roles · "+data.count+" responsibility lines. Review these details before generating.";
+    }catch(e){if($("resume").value===source)$("detected").textContent=e.message;}
+  },300);
+};
 function clean(value) {
   return value.normalize("NFC").replace(/[<>:"/\\|?*\p{C}]+/gu," ").replace(/\s+/g," ").replace(/^[ ._-]+|[ ._-]+$/g,"");
 }
@@ -160,7 +169,7 @@ for (const [trigger,input] of [["uploadResume","resumeFile"],["uploadJobs","jobF
 $("resumeFile").onchange = () => task(async()=>{
   if (!$("resumeFile").files.length) return;
   $("resume").value = await read($("resumeFile").files[0]);
-  autoName=true; $("resume").oninput();
+  $("resume").oninput();
 });
 $("jobFiles").onchange = () => task(async()=>{
   const files = Array.from($("jobFiles").files);
@@ -176,15 +185,67 @@ $("jobFiles").onchange = () => task(async()=>{
 $("csvFile").onchange = () => task(async()=>{
   if ($("csvFile").files.length) importJobs(await request("/queue/csv",$("csvFile").files[0]));
 });
-const selected = () => Array.from(document.querySelectorAll("#lines input:checked"), n=>Number(n.value));
 function count() {
-  const ids=selected();
-  $("counts").textContent=ids.length+" editable lines selected. All other lines stay fixed.";
-  $("run").disabled=!ids.length || !$("confirm").checked;
+  const dirty=$("corrections").value!==$("resume").value;
+  const problem=dirty?"Select Update details to review your corrections.":
+    !profile?.name?"Add the candidate’s name on its own line at the top of the source.":
+    !profile.count?"No responsibilities detected. Check the Experience heading and add bullets under each role.":"";
+  $("approvalHint").textContent=problem;
+  $("confirm").disabled=Boolean(problem);
+  $("run").disabled=Boolean(problem)||!$("confirm").checked;
 }
+function fact(list, label, value) {
+  const text=Array.isArray(value)?value.join("\n"):value;
+  list.append(el("dt",label),el("dd",text||"Not detected",text?"":"missing"));
+}
+function present(data) {
+  $("resume").value=data.source;
+  profile=data;
+  $("confirm").checked=false;
+  $("corrections").value=$("resume").value;
+  const facts=$("facts"), contact=el("dl","","facts");
+  fact(contact,"Name",data.name);
+  if(data.header.length)fact(contact,"Other header details",data.header);
+  fact(contact,"Email",data.email);
+  fact(contact,"Phone",data.phone);
+  fact(contact,"LinkedIn",data.linkedin);
+  facts.replaceChildren(contact,el("h2","Education and dates"),
+    el("p",data.education.join("\n")||"Not detected","education"),
+    el("h2","Work experience"));
+  for(const [i,role] of data.roles.entries()){
+    const card=el("section","","roleCard"), fields=el("dl","","facts");
+    card.append(el("small","ROLE "+(i+1),"eyebrow"));
+    fact(fields,"Client or employer",role.client);
+    fact(fields,"Title",role.title);
+    fact(fields,"Dates",role.dates);
+    card.append(fields);
+    if(role.details.length){
+      card.append(el("small","Original details kept in the resume"),el("p",role.details.join("\n"),"originalDetails"));
+    }
+    if(role.responsibilities.length){
+      const d=el("details");
+      d.append(el("summary","Responsibilities to tailor · "+role.responsibilities.length+" source lines"),
+        el("p",role.responsibilities.join("\n"),"originalDetails"));
+      card.append(d);
+    }else card.append(el("p","No responsibilities detected for this role. Check the source before continuing.","warn"));
+    facts.append(card);
+  }
+  facts.append(el("p","Missing or misread details? Correct the source above. The original text in the template is what will be kept.","muted"));
+  renderResume($("sourcePreview"),data.template);
+  $("counts").textContent=data.roles.length+" roles found · "+data.count+" responsibility lines eligible for rewriting.";
+  $("correct").open=!data.name||!data.count;
+  count();settings();
+}
+$("corrections").oninput=()=>{$("confirm").checked=false;count();};
+$("refresh").onclick=()=>task(async()=>{
+  const source=$("corrections").value;
+  const data=await request("/candidate",{resume:source});
+  $("resume").value=source;
+  $("resume").oninput();
+  present(data);
+});
 $("inspect").onclick=()=>task(async()=>{
   const items=postings();
-  if (!clean($("candidate").value)) throw new Error("Enter the candidate name for filenames.");
   for (const [i,p] of items.entries()) {
     if (!clean(p.title) || !p.job || p.job.length>45000 || p.title.length>200 || p.client.length>200) {
       cards()[i].open=true;
@@ -192,26 +253,10 @@ $("inspect").onclick=()=>task(async()=>{
       throw new Error("Check job "+(i+1)+". Enter a title and a description of up to 45,000 characters. Title and client can each be up to 200 characters.");
     }
   }
-  const rows=await request("/inspect",{resume:$("resume").value});
-  $("lines").replaceChildren();
-  for (const row of rows) {
-    if (!row.text.trim()) continue;
-    const line=el("div","","line");
-    line.append(el("span",row.id+1));
-    if (row.allowed) {
-      const check=el("input");
-      check.type="checkbox";check.value=row.id;
-      check.checked=sourceSelection ? sourceSelection.includes(row.id) : row.selected;
-      check.setAttribute("aria-label","Edit "+row.allowed+" line "+(row.id+1));
-      const label=el("label",row.allowed);label.prepend(check);line.append(label);
-    } else line.append(el("small","Locked"));
-    line.append(el("span",row.text));$("lines").append(line);
-  }
-  $("cal").checked=false;$("cal").onchange();settings();screen("scope");
+  present(await request("/candidate",{resume:$("resume").value}));
+  screen("scope");
 });
-$("lines").onchange=()=>{$("confirm").checked=false;count();};
 $("confirm").onchange=count;
-$("cal").onchange=()=>{$("warning").hidden=!$("cal").checked;$("confirm").checked=false;count();};
 let rates={};
 const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
 function priceExample(n,single,calls) {
@@ -250,24 +295,26 @@ function settings() {
     ($("effort").value==="xhigh"?"Choose Low for speed.":"");
   priceExample(n,single,calls);
   $("batchSummary").textContent=n+" target "+(n===1?"job":"jobs")+". Example filename · "+
-    [$("candidate").value,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
+    [profile?.name,items[0]?.title,items[0]?.client].filter(Boolean).map(clean).join(" - ")+".docx";
   $("run").textContent="Queue "+n+(n===1?" resume":" resumes")+" →";
 }
 for(const id of ["mode","rounds","effort","modelChoice","processing"]) $(id).onchange=()=>{
-  $("confirm").checked=false;count();settings();
+  count();settings();
 };
-$("back").onclick=()=>{sourceSelection=selected();message("");screen("inputs");};
+$("back").onclick=()=>{message("");screen("inputs");};
 $("run").onclick=()=>task(async()=>{
-  const body={resume:$("resume").value,candidate:$("candidate").value.trim(),postings:postings(),selected:selected(),
+  count();
+  if($("run").disabled)throw new Error("Review and confirm the current candidate details first.");
+  const body={resume:$("resume").value,postings:postings(),confirmed:true,revision:profile.revision,
     model:$("modelChoice").value,processing:$("processing").value,
-    single:$("mode").value==="single",effort:$("effort").value,rounds:Number($("rounds").value),calibration:$("cal").checked};
+    single:$("mode").value==="single",effort:$("effort").value,rounds:Number($("rounds").value)};
   const signature=JSON.stringify(body);
   if (!lastSubmission || lastSubmission.signature!==signature) {
     lastSubmission={signature,id:crypto.randomUUID().replaceAll("-","")};
   }
-  const data=await request("/queue/batches",{...body,request_id:lastSubmission.id});
+  const data=await request("/queue/confirmed",{...body,request_id:lastSubmission.id});
   lastSubmission=null;
-  sourceSelection=body.selected;
+  $("confirm").checked=false;
   $("postings").replaceChildren();addCard();
   openBoard(data.batch);
 },"Saving this batch locally. Wait for the dashboard before closing the tab.");
@@ -318,10 +365,9 @@ async function action(j,verb) {
 async function reuse(j){
   const data=await request("/queue/jobs/"+j.id);
   if (($("resume").value||postings().some(p=>p.job||p.title||p.client)) &&
-      !confirm("Replace the current input form with this saved source resume and its line selections?")) return;
+      !confirm("Replace the current input form with this saved source resume?")) return;
   $("resume").value=data.common.resume;
-  $("candidate").value=data.common.candidate;
-  autoName=false;sourceSelection=data.common.selected;
+  $("resume").oninput();
   $("postings").replaceChildren();addCard();
   $("modelChoice").value=data.common.model||"gpt-6.2-astra";
   $("processing").value=data.common.processing||"standard";
@@ -535,7 +581,7 @@ function show(data,j){
   for(const [label,value] of [["Original → projected",data.before+" → "+data.after],...Object.entries(data.scores)]){
     const box=el("div",label,"score");box.append(el("b",value));$("scores").append(box);
   }
-  $("preview").textContent=data.resume;$("reason").textContent=data.final.explanation;$("report").textContent=data.report;
+  renderResume($("preview"),data.template);$("reason").textContent=data.final.explanation;$("report").textContent=data.report;
   $("gaps").replaceChildren();
   for(const gap of data.final.deductions)$("gaps").append(el("p",gap.dimension+" −"+gap.points+" · "+gap.gap+" "+gap.fix));
   if(!data.final.deductions.length)$("gaps").textContent="No residual gaps in this evaluation.";
