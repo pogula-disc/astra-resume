@@ -1,7 +1,7 @@
 """Bounded rewrite loop. The model never supplies the final document or a score."""
 import re
 from .layout import Layout, BULLET, protected
-from .model import GRADE, WRITE, Review, Revision, ServiceError, ask
+from .model import GRADE, WRITE, QUICK, SinglePass, Review, Revision, ServiceError, ask
 
 NUM = re.compile(r"(?<!\w)\d[\d,]*(?:\.\d+)?(?:%|[kKmMbB]\b|\+)?")
 CLOSURE = {"rewrite": "Closable by rewriting", "evidence": "Needs new evidence or implausible fabrication",
@@ -56,13 +56,58 @@ def terms(review, text):
     return [dict(**t.model_dump(), exact=literal(t.keyword, text)) for t in review.terms]
 
 
-def run(source, jd, selected, rounds=3, calibration=False, call=ask):
+def run(source, jd, selected, rounds=3, calibration=False, call=ask, *, single=False):
+    """Synchronous compatibility entry point for the sample, tests and JSON clients."""
+    steps = workflow(source, jd, selected, rounds, calibration, single)
+    try:
+        step = next(steps)
+        while True:
+            _, schema, instructions, data = step
+            try:
+                answer = call(schema, instructions, data)
+            except ServiceError as exc:
+                step = steps.throw(exc)
+            else:
+                step = steps.send(answer)
+    except StopIteration as finished:
+        return finished.value
+
+
+def single_result(source, jd, layout, calibration, answer):
+    initial = answer.initial
+    initial.validate_review()
+    best, changes = initial, {}
+    try:
+        proposal = apply(layout, {}, answer.revision, calibration, jd)
+        review = answer.final.expand(initial)
+        review.validate_review(initial)
+        if review.unsupported_new_claims:
+            raise ValueError("Unsupported claims. " + " ".join(review.unsupported_new_claims))
+        if layout.render(proposal) == source:
+            stop = "Original retained. No wording changed."
+        elif review.rank < initial.rank:
+            stop = "Original retained. The proposed rewrite scored lower."
+        else:
+            best, changes = review, proposal
+            stop = "One pass complete. Check the changes before applying."
+    except ValueError as exc:
+        stop = "Original retained. " + str(exc)
+    return assemble(source, layout, calibration, initial, best, changes,
+                    ["One call with self-assessment. No separate reviewer pass."], stop, "Draft")
+
+
+def workflow(source, jd, selected, rounds, calibration, single):
+    """Yield each model request so streaming and synchronous clients share all edit checks."""
+
     if not jd.strip() or not 1 <= rounds <= 5:
         raise ValueError("Supply a job description and choose one to five rounds.")
     layout = Layout(source, selected)
     original = layout.for_model({})
     common = dict(mode="calibration" if calibration else "real", jd=jd, original=original)
-    initial = call(Review, GRADE, common)
+    if single:
+        answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, common)
+        return single_result(source, jd, layout, calibration, answer)
+    initial = yield ("Scoring your original resume", Review, GRADE, common)
     initial.validate_review()
     rubric = dict(requirements=initial.requirements, keywords=[t.keyword for t in initial.terms])
     best, changes = initial, {}
@@ -77,14 +122,18 @@ def run(source, jd, selected, rounds=3, calibration=False, call=ask):
             stop = "The reviewer found no remaining fix within the permitted edits."
             break
         try:
-            revision = call(Revision, WRITE, dict(common, candidate=layout.for_model(working),
-                                                   review=feedback.model_dump(), last_rejection=rejection))
+            data = dict(common, review=feedback.model_dump(), last_rejection=rejection)
+            if working:
+                data["candidate"] = layout.for_model(working)
+            revision = yield (f"Rewriting selected lines · round {n}", Revision,
+                              WRITE + "\nIf candidate is absent, revise original.", data)
             proposal = apply(layout, working, revision, calibration, jd)
             if layout.render(proposal) == layout.render(working):
                 history.append(f"Round {n} proposed no change.")
                 rejection = "No change. Address the remaining rewrite deductions if possible."
                 continue
-            review = call(Review, GRADE, dict(common, candidate=layout.for_model(proposal), **rubric))
+            review = yield (f"Checking evidence and rescoring · round {n}", Review, GRADE,
+                            dict(common, candidate=layout.for_model(proposal), **rubric))
             review.validate_review(initial)
             if review.unsupported_new_claims:
                 rejection = "Remove unsupported claims. " + " ".join(review.unsupported_new_claims)
@@ -105,6 +154,10 @@ def run(source, jd, selected, rounds=3, calibration=False, call=ask):
     elif not best.needs_rewrite:
         stop = "Only evidence or fixed qualifications limit this version."
     status = "Draft" if best.needs_rewrite else "Reviewed"
+    return assemble(source, layout, calibration, initial, best, changes, history, stop, status)
+
+
+def assemble(source, layout, calibration, initial, best, changes, history, stop, status):
     final = layout.render(changes)
     edits = [dict(line=i+1, kind=layout.slots[i].kind, before=list(layout.slots[i].original), after=list(lines))
              for i, lines in sorted(changes.items()) if lines != layout.slots[i].original]

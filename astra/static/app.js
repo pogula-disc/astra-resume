@@ -7,7 +7,7 @@ const el = (tag, text) => {
 };
 let result, target, example = false, busy = false;
 function screen(id) {
-  for (const name of ["inputs", "scope", "result"]) $(name).hidden = name !== id;
+  for (const name of ["inputs", "scope", "running", "result"]) $(name).hidden = name !== id;
   window.scrollTo(0, 0);
 }
 function message(text) {
@@ -83,17 +83,135 @@ $("inspect").onclick = () => task(async () => {
 $("lines").onchange = () => { $("confirm").checked = false; count(); };
 $("confirm").onchange = count;
 $("cal").onchange = () => { $("warning").hidden = !$("cal").checked; $("confirm").checked = false; count(); };
-$("rounds").onchange = () => {
-  $("cost").textContent = "Up to " + (1 + 2 * Number($("rounds").value)) + " billable API calls. Extra High reasoning may take several minutes per call.";
-};
-$("rounds").onchange();
+const effortLabel = () => $("effort").selectedOptions[0].text.split(" · ")[0];
+function settings() {
+  const single = $("mode").value === "single";
+  $("roundSettings").hidden = single;
+  $("model").textContent = "GPT-6.2 Astra · " + effortLabel();
+  $("cost").textContent = (single ?
+    "One billable request. Astra scores its own rewrite. Choose separate rounds for a second evaluation." :
+    "Up to " + (1 + 2 * Number($("rounds").value)) + " billable requests, including separate evidence reviews.") +
+    ($("effort").value === "xhigh" ? " Extra High can take several minutes. Select Low for speed." : "");
+}
+for (const id of ["mode","rounds","effort"]) $(id).onchange = settings;
+settings();
 $("back").onclick = $("again").onclick = () => { message(""); screen("inputs"); };
-$("run").onclick = () => task(async () => {
-  show(await request("/run", {resume:$("resume").value, job:$("job").value, selected:selected(),
-    rounds:Number($("rounds").value), calibration:$("cal").checked}), false);
-}, "Evaluating, rewriting and checking evidence. Keep this tab open.");
+
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2,"0");
+}
+async function readEvents(body, signal, handle) {
+  const response = await fetch("/run/live", {method:"POST", signal,
+    headers:{"X-Astra":"1","Content-Type":"application/json"}, body:JSON.stringify(body)});
+  if (!response.ok) throw new Error((await response.json()).error || "Unable to start.");
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const {value,done} = await reader.read();
+      buffer += decoder.decode(value, {stream:!done});
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      if (done && buffer) lines.push(buffer);
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.type === "error") throw new Error(event.message);
+        if (event.type === "result") return event.result;
+        handle(event);
+      }
+      if (done) throw new Error("Connection closed before the result arrived. Your inputs are still here.");
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+}
+$("run").onclick = async () => {
+  if (busy) return;
+  busy = true;
+  message("");
+  const single = $("mode").value === "single";
+  const body = {resume:$("resume").value, job:$("job").value, selected:selected(), single,
+    effort:$("effort").value, rounds:Number($("rounds").value), calibration:$("cal").checked};
+  const key = "astra.duration." + body.effort + "." + (single ? "single" : body.rounds);
+  const controller = new AbortController();
+  const start = performance.now();
+  let last = start, calls = 0, tokens = 0, reported = 0, callStart = start, connected = false;
+  $("phase").textContent = "Preparing your resume";
+  $("call").textContent = "Connecting to the local app";
+  $("activity").textContent = "Waiting for the local app.";
+  $("timeline").replaceChildren();
+  $("reference").textContent = "Completion time varies. The timer shows elapsed time.";
+  try {
+    const prior = Number(localStorage.getItem(key));
+    if (prior > 0) $("reference").textContent = "Your last completed run with these settings took " + clock(prior) + ". This run may differ.";
+  } catch { /* Browser storage is optional. */ }
+  const elapsed = () => (performance.now() - start) / 1000;
+  function tick() {
+    const age = Math.floor((performance.now() - last) / 1000);
+    $("elapsed").textContent = clock(elapsed()) + " elapsed";
+    const current = calls ? "This call · " + clock((performance.now() - callStart) / 1000) + "   /   " : "";
+    $("signal").textContent = current + (age > 12 ?
+      "No local update for " + age + "s. Check the server connection." :
+      connected ? "Local app connected · last update " + age + "s ago" : "Opening progress stream");
+  }
+  function log(text) { $("timeline").append(el("li", clock(elapsed()) + "   ·   " + text)); }
+  function handle(e) {
+    last = performance.now();
+    connected = true;
+    if (e.type === "call") {
+      calls = e.number;
+      callStart = last;
+      $("phase").textContent = e.title;
+      $("call").textContent = single ? "Single API call" : "API call " + calls + " of up to " + e.maximum;
+      $("activity").textContent = "Sending request to OpenAI…";
+      log(e.title);
+    } else if (e.type === "connected") {
+      $("activity").textContent = "OpenAI connected. Waiting for the first response event.";
+    } else if (e.type === "accepted") {
+      $("activity").textContent = "OpenAI accepted the request. Waiting for generated text. " +
+        (body.effort === "xhigh" ? "Extra High reasoning can take several minutes." : "");
+      log("OpenAI accepted call " + calls);
+    } else if (e.type === "section") {
+      $("phase").textContent = e.title;
+      log(e.title);
+    } else if (e.type === "receiving") {
+      $("activity").textContent = "Receiving output from OpenAI · " + e.characters.toLocaleString() + " characters received";
+    } else if (e.type === "checking") {
+      if (Number.isFinite(e.tokens)) { tokens += e.tokens; reported++; }
+      $("activity").textContent = "Checking the response and protected lines locally…";
+      log("Response received in " + clock((last-callStart)/1000) +
+          (Number.isFinite(e.tokens) ? " · " + e.tokens.toLocaleString() + " tokens" : ""));
+    }
+    tick();
+  }
+  tick();
+  screen("running");
+  $("cancel").onclick = () => controller.abort();
+  const timer = setInterval(tick, 500);
+  try {
+    const data = await readEvents(body, controller.signal, handle);
+    if (controller.signal.aborted) throw new Error("Stopped");
+    const seconds = elapsed();
+    const summary = (single ? "One pass with self-assessment" : "Separate review mode") + " · " +
+      effortLabel() + " · " + clock(seconds) + " elapsed · " + calls + " API request" + (calls === 1 ? "" : "s") +
+      (reported ? " · " + tokens.toLocaleString() + " reported tokens" : "");
+    if (reported === calls) {
+      try { localStorage.setItem(key, String(seconds)); } catch { /* Optional timing only. */ }
+    }
+    show(data, false, summary);
+  } catch (error) {
+    screen("scope");
+    message(controller.signal.aborted ? "Run stopped. Your inputs are unchanged. Submitted work may still be billed." :
+      error.message + " (after " + clock(elapsed()) + ")");
+  } finally {
+    clearInterval(timer);
+    $("cancel").onclick = null;
+    busy = false;
+  }
+};
 $("demo").onclick = () => task(async () => show(await request("/demo"), true));
-function show(data, demo) {
+function show(data, demo, timing = "") {
+  $("timing").textContent = timing;
   result = data;
   example = demo;
   $("kind").textContent = demo ? "OFFLINE EXAMPLE / ILLUSTRATIVE SCORES" :

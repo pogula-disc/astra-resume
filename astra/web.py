@@ -1,5 +1,6 @@
 """Single-user local app. No database, account, external assets or client-side key."""
 import os
+from functools import partial
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -7,15 +8,15 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import files, sample
+from . import files, sample, progress
 from .engine import run
 from .layout import inspect
-from .model import Strict, ServiceError, MODEL, EFFORT
+from .model import Strict, ServiceError, MODEL, EFFORT, ask
 
 STATIC = Path(__file__).with_name("static")
 load_dotenv(STATIC.parents[1] / ".env")
@@ -63,6 +64,8 @@ class Job(Source):
     selected: list[int]
     rounds: int = Field(default=3, ge=1, le=5)
     calibration: bool = False
+    single: bool = False  # Preserve existing /run clients that request iterative review.
+    effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
 
 class Download(Strict):
@@ -92,7 +95,16 @@ def preview(body: Source):
 
 @app.post("/run")
 def tailor(body: Job):
-    return run(body.resume, body.job, body.selected, body.rounds, body.calibration)
+    return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
+               call=partial(ask, effort=body.effort), single=body.single)
+
+
+@app.post("/run/live")
+async def live(body: Job):
+    if not os.getenv("OPENAI_API_KEY", "").strip():
+        raise ServiceError("Set OPENAI_API_KEY in .env and restart the app. The sample works without a key.")
+    return StreamingResponse(progress.stream(body), media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no"})
 
 
 @app.get("/demo")

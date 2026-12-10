@@ -5,7 +5,7 @@
 <title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script>
 </head>
 <body>
-<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><span class="model">GPT-6.2 Astra · Extra High</span></div></header>
+<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><span class="model" id="model">GPT-6.2 Astra · Extra High</span></div></header>
 <main class="wrap">
 <div id="notice" role="status" hidden></div>
 <section id="inputs">
@@ -30,8 +30,12 @@
 <article><div class="bar"><h2>Source lines</h2><button id="back">Edit inputs</button></div><div id="lines"></div></article>
 <article class="options"><h2>Rewrite settings</h2><p id="counts"></p>
 <p class="muted">Missing a section? Go back and put its heading on a separate line. Use Professional Summary, Technical Skills and Professional Experience.</p>
-<label for="rounds">Maximum rewrite rounds</label>
-<select id="rounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+<label for="mode">Workflow</label>
+<select id="mode"><option value="single">Quick · one call</option><option value="review">Separate review rounds</option></select>
+<label for="effort">Reasoning effort</label>
+<select id="effort"><option value="low">Low · fastest option</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh" selected>Extra High · slowest option</option></select>
+<div id="roundSettings" hidden><label for="rounds">Maximum rewrite rounds</label>
+<select id="rounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
 <p class="muted" id="cost"></p>
 <details><summary>Fictional test resumes</summary><label class="check"><input id="cal" type="checkbox"> Allow invented claims for a grading experiment only</label></details>
 <p id="warning" class="warn" hidden>Test documents can include fictional claims. Never submit these for employment.</p>
@@ -40,9 +44,21 @@
 <p class="muted">Generation sends resume text and the job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
 </article></div>
 </section>
+<section id="running" hidden>
+<div class="eyebrow">LIVE PROGRESS</div><h1 id="phase" role="status">Preparing your resume</h1>
+<article class="tracker">
+<div class="bar"><strong id="call">Connecting to the local app</strong><span id="elapsed" role="timer">0:00 elapsed</span></div>
+<progress aria-label="Generation in progress"></progress>
+<p id="activity">Waiting for the local app.</p>
+<p id="signal" class="muted"></p><p id="reference" class="muted"></p>
+<ol id="timeline" aria-label="Activity history"></ol>
+<button id="cancel">Stop run</button>
+<p class="muted">Keep this tab open. Stopping discards this run and prevents further rounds. OpenAI may still charge for work already submitted.</p>
+</article></section>
 <section id="result" hidden>
 <div class="eyebrow" id="kind"></div><h1>Resume review</h1>
 <p id="stop" class="intro"></p>
+<p id="timing"></p>
 <div id="scores" class="scores"></div>
 <p class="muted">The projection uses the lowest of the three scores. Each is an internal estimate. Verify all claims before applying.</p>
 <div class="actions" id="downloads"><button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Full report</button><button id="again">Back to inputs</button></div>
