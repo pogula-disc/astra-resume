@@ -1,5 +1,8 @@
-"""Single-user local app. No database, account, external assets or client-side key."""
+"""Single-user local app with a persistent background queue."""
 import os
+import asyncio
+import json
+from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -14,26 +17,45 @@ from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import files, sample, progress
+from .batches import Batch, Controls, Job, parse_csv
+from .queue import Queue, compress
 from .engine import run
 from .layout import inspect
 from .model import Strict, ServiceError, MODEL, EFFORT, ask
 
 STATIC = Path(__file__).with_name("static")
 load_dotenv(STATIC.parents[1] / ".env")
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    root = os.getenv("ASTRA_HOME") or Path.home() / "Astra-Resumes"
+    queue = app.state.queue = Queue(root)
+    if not os.getenv("OPENAI_API_KEY", "").strip() and queue.has_waiting():
+        queue.configure(Controls(paused=True))
+    queue.pump()
+    try:
+        yield
+    finally:
+        await queue.close()
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 app.mount("/assets", StaticFiles(directory=STATIC), name="static")
 
 
 @app.middleware("http")
 async def local_only(request: Request, call_next):
-    if request.method == "POST":
+    if request.method == "POST" or request.url.path.startswith("/queue"):
         origin = request.headers.get("origin")
         if (origin and urlsplit(origin).netloc != request.headers.get("host")) or request.headers.get("x-astra") != "1":
             return JSONResponse({"error": "Use the local app."}, 403)
+    if request.method == "POST":
         size = request.headers.get("content-length", "")
-        if not size.isdigit() or int(size) > files.LIMIT:
-            return JSONResponse({"error": "Request exceeds 5 MB or lacks a length."}, 413)
+        limit = 20 * 1024 * 1024 if request.url.path == "/queue/batches" else files.LIMIT
+        if not size.isdigit() or int(size) > limit:
+            return JSONResponse({"error": "Request exceeds its size limit or lacks a length."}, 413)
     response = await call_next(request)
     response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                              "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
@@ -57,15 +79,6 @@ async def upstream(request, exc):
 
 class Source(Strict):
     resume: str = Field(min_length=1, max_length=80000)
-
-
-class Job(Source):
-    job: str = Field(min_length=1, max_length=45000)
-    selected: list[int]
-    rounds: int = Field(default=3, ge=1, le=5)
-    calibration: bool = False
-    single: bool = False  # Preserve existing /run clients that request iterative review.
-    effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
 
 
 class Download(Strict):
@@ -101,8 +114,7 @@ def tailor(body: Job):
 
 @app.post("/run/live")
 async def live(body: Job):
-    if not os.getenv("OPENAI_API_KEY", "").strip():
-        raise ServiceError("Set OPENAI_API_KEY in .env and restart the app. The sample works without a key.")
+    require_key()
     return StreamingResponse(progress.stream(body), media_type="application/x-ndjson",
                              headers={"X-Accel-Buffering": "no"})
 
@@ -117,3 +129,68 @@ def download(body: Download):
     if body.format == "pdf":
         return Response(files.pdf(body.text), media_type="application/pdf")
     return Response(files.word(body.text), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+def require_key():
+    if not os.getenv("OPENAI_API_KEY", "").strip():
+        raise ServiceError("Set OPENAI_API_KEY in .env and restart the app. The sample works without a key.")
+
+
+class Archive(Strict):
+    ids: list[str] = Field(min_length=1, max_length=60)
+    format: Literal["docx", "pdf", "txt", "report", "all"]
+
+
+@app.get("/queue")
+async def dashboard():
+    return app.state.queue.dashboard()
+
+
+@app.post("/queue/csv")
+async def csv_import(request: Request):
+    return parse_csv(await request.body())
+
+
+@app.post("/queue/batches", status_code=202)
+async def enqueue(body: Batch):
+    require_key()
+    return {"batch": app.state.queue.submit(body)}
+
+
+@app.post("/queue/settings")
+async def controls(body: Controls):
+    if body.paused is False:
+        require_key()
+    app.state.queue.configure(body)
+    return app.state.queue.settings()
+
+
+@app.get("/queue/jobs/{key}")
+async def detail(key: str):
+    row = app.state.queue.row(key)
+    return dict(common=json.loads(row["common"]), job=row["description"], title=row["title"],
+                client=row["client"], result=json.loads(row["result"]) if row["result"] else None)
+
+
+@app.post("/queue/jobs/{key}/{action}")
+async def change(key: str, action: Literal["cancel", "retry"]):
+    queue = app.state.queue
+    if action == "cancel":
+        queue.cancel(key)
+    else:
+        require_key()
+        queue.retry(key)
+    return {"ok": True}
+
+
+@app.get("/queue/jobs/{key}/file/{fmt}")
+async def download_saved(key: str, fmt: str):
+    path = app.state.queue.file(key, fmt)
+    return FileResponse(path, filename=path.name)
+
+
+@app.post("/queue/archive")
+async def archive(body: Archive):
+    entries = app.state.queue.archive(body.ids, body.format)
+    data = await asyncio.to_thread(compress, entries)
+    return Response(data, media_type="application/zip")

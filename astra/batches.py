@@ -1,0 +1,107 @@
+"""Local batch inputs and portable filenames. No model call is needed for naming."""
+import csv
+import io
+import re
+import unicodedata
+from typing import Literal
+
+from pydantic import Field, field_validator
+
+from .model import EFFORT, Strict
+
+LIMIT = 60
+EMPTY = {"", "-", "none", "null", "unknown", "n/a", "na", "not specified", "not provided", "confidential"}
+
+
+class Options(Strict):
+    resume: str = Field(min_length=1, max_length=80000)
+    selected: list[int]
+    rounds: int = Field(default=3, ge=1, le=5)
+    calibration: bool = False
+    single: bool = True
+    effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
+
+
+class Job(Options):
+    job: str = Field(min_length=1, max_length=45000)
+    single: bool = False  # Existing direct API callers use separate review rounds.
+
+
+class Posting(Strict):
+    title: str = Field(max_length=200)
+    client: str = Field(default="", max_length=200)
+    job: str = Field(min_length=1, max_length=45000)
+
+    @field_validator("title", "job")
+    @classmethod
+    def required(cls, value):
+        if not value.strip():
+            raise ValueError("A title and job description are required.")
+        return value.strip()
+
+    @field_validator("client")
+    @classmethod
+    def optional(cls, value):
+        return "" if value.strip().casefold() in EMPTY else value.strip()
+
+
+class Batch(Options):
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    candidate: str = Field(min_length=1, max_length=160)
+    postings: list[Posting] = Field(min_length=1, max_length=LIMIT)
+
+
+class Controls(Strict):
+    parallel: int | None = Field(default=None, ge=1, le=LIMIT)
+    paused: bool | None = None
+
+
+def component(value, limit):
+    value = unicodedata.normalize("NFC", value)
+    value = "".join(c if c.isprintable() else " " for c in value)
+    value = re.sub(r'[<>:"/\\|?*]+', " ", value)
+    value = " ".join(value.split()).strip(" .-_")
+    return value.encode()[:limit].decode(errors="ignore").rstrip(" .-_")
+
+
+def filename(name, posting, calibration, used):
+    parts = [component(name, 55), component(posting.title, 90)]
+    if not all(parts):
+        raise ValueError("Enter a candidate name and job title with usable filename characters.")
+    client = component(posting.client, 55)
+    if client:
+        parts.append(client)
+    base = ("TEST ONLY - " if calibration else "") + " - ".join(parts)
+    stem, n = base, 1
+    while stem.casefold() in used:
+        n += 1
+        stem = f"{base} ({n})"
+    used.add(stem.casefold())
+    return stem
+
+
+def parse_csv(raw):
+    try:
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
+        names = {s.strip().lower().replace(" ", "_"): s for s in reader.fieldnames or []}
+        job = names.get("job_description") or names.get("job") or names.get("description")
+        if not job:
+            raise ValueError("The CSV needs a job_description column. Download the template for an example.")
+        rows = []
+        for row in reader:
+            if None in row:
+                raise ValueError(f"Check CSV quoting near line {reader.line_num}.")
+            if not any((s or "").strip() for s in row.values()):
+                continue
+            text = (row.get(job) or "").strip()
+            if not text or len(text) > 45000:
+                raise ValueError(f"Check the job description near CSV line {reader.line_num}.")
+            rows.append(dict(job=text, title=row.get(names.get("title") or names.get("job_title")) or "",
+                             client=row.get(names.get("client") or names.get("company")) or ""))
+            if len(rows) > LIMIT:
+                raise ValueError("Import at most 60 postings at a time.")
+        if not rows:
+            raise ValueError("The CSV has no job postings.")
+        return rows
+    except (UnicodeError, csv.Error):
+        raise ValueError("Use UTF-8 CSV with quoted multiline descriptions.") from None

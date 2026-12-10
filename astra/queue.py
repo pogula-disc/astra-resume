@@ -1,0 +1,331 @@
+"""A single local server owns the durable queue. HTTP requests never own generation tasks."""
+import asyncio
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import time
+import threading
+from uuid import uuid4
+import zipfile
+
+from . import files, progress
+from .batches import LIMIT, Job, filename
+from .layout import Layout
+from .model import ServiceError
+
+PDF_LOCK = threading.Lock()
+ACTIVE = ("queued", "running")
+RETRYABLE = ("failed", "cancelled", "interrupted")
+SUFFIX = {"docx": ".docx", "pdf": ".pdf", "txt": ".txt", "report": " - evaluation.txt"}
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, parallel INTEGER, pause TEXT);
+INSERT OR IGNORE INTO settings VALUES (1, 4, '');
+CREATE TABLE IF NOT EXISTS batches (
+    id TEXT PRIMARY KEY, created REAL, fingerprint TEXT, common TEXT, folder TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY, batch TEXT REFERENCES batches(id), title TEXT, client TEXT,
+    description TEXT, stem TEXT, state TEXT, started REAL, ended REAL, info TEXT, result TEXT);
+CREATE INDEX IF NOT EXISTS job_state ON jobs(state);
+CREATE INDEX IF NOT EXISTS job_batch ON jobs(batch);
+"""
+
+
+def status(phase):
+    return dict(phase=phase, detail="", calls=0, maximum=0, tokens=0, characters=0,
+                formats=[], score=None, warning="", events=[], updated=time.time())
+
+
+def documents(result):
+    data = {"txt": result["resume"].encode(), "report": result["report"].encode()}
+    warnings = []
+    for fmt, render in (("docx", files.word), ("pdf", files.pdf)):
+        try:
+            if fmt == "pdf":
+                with PDF_LOCK:
+                    data[fmt] = render(result["resume"])
+            else:
+                data[fmt] = render(result["resume"])
+        except Exception:
+            warnings.append(f"{fmt.upper()} export unavailable. Check special characters or use another format.")
+    return data, warnings
+
+
+class Queue:
+    def __init__(self, root):
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.exports = self.root / "exports"
+        self.exports.mkdir(mode=0o700, exist_ok=True)
+        # An OS-backed SQLite lock is released even after a crash. Two servers must
+        # never recover each other's active work or submit the same paid requests.
+        self.owner = sqlite3.connect(self.root / "owner.sqlite", timeout=0)
+        try:
+            self.owner.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError:
+            self.owner.close()
+            raise RuntimeError("Another Astra server is already using this data folder.") from None
+        self.db = sqlite3.connect(self.root / "queue.sqlite")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        self.tasks = {}
+        self.closing = False
+        self.recover()
+
+    def recover(self):
+        with self.db:
+            for row in self.db.execute("SELECT id,info,result FROM jobs WHERE state='running'").fetchall():
+                info = json.loads(row["info"])
+                if row["result"]:
+                    # A completed model response was checkpointed before export.
+                    self.save(row["id"], info, *documents(json.loads(row["result"])))
+                else:
+                    self.finish(row["id"], "interrupted", info, "Server stopped during generation. Retry manually.")
+
+    def has_waiting(self):
+        return bool(self.db.execute("SELECT 1 FROM jobs WHERE state='queued' LIMIT 1").fetchone())
+
+    def settings(self):
+        return dict(self.db.execute("SELECT parallel,pause FROM settings").fetchone())
+
+    def configure(self, controls):
+        with self.db:
+            if controls.parallel is not None:
+                self.db.execute("UPDATE settings SET parallel=?", (controls.parallel,))
+            if controls.paused is not None:
+                self.db.execute("UPDATE settings SET pause=?", ("Paused by you" if controls.paused else "",))
+        self.pump()
+
+    def capacity(self, count):
+        active = self.db.execute("SELECT count(*) FROM jobs WHERE state IN ('queued','running')").fetchone()[0]
+        if active + count > LIMIT:
+            raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
+
+    def submit(self, batch):
+        key = batch.request_id
+        digest = hashlib.sha256(batch.model_dump_json().encode()).hexdigest()
+        existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
+        if existing:
+            if existing[0] != digest:
+                raise ValueError("This submission ID already belongs to another batch.")
+            return key
+        Layout(batch.resume, batch.selected)
+        common = batch.model_dump(exclude={"postings", "request_id"})
+        now = time.time()
+        folder = time.strftime("%Y-%m-%d_%H%M%S") + "_" + key[:8]
+        used = set()
+        with self.db:
+            self.capacity(len(batch.postings))
+            self.db.execute("INSERT INTO batches VALUES (?,?,?,?,?)",
+                            (key, now, digest, json.dumps(common), folder))
+            for posting in batch.postings:
+                stem = filename(batch.candidate, posting, batch.calibration, used)
+                self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
+                                   VALUES (?,?,?,?,?,?,'queued',?)""",
+                                (uuid4().hex, key, posting.title, posting.client, posting.job, stem,
+                                 json.dumps(status("Waiting for a worker"))))
+        self.pump()
+        return key
+
+    def row(self, key):
+        row = self.db.execute("""SELECT j.*, b.common,b.folder FROM jobs j
+                                 JOIN batches b ON j.batch=b.id WHERE j.id=?""", (key,)).fetchone()
+        if not row:
+            raise ValueError("Job not found.")
+        return row
+
+    def dashboard(self):
+        rows = []
+        for r in self.db.execute("""SELECT j.id,batch,title,client,stem,state,started,ended,info,
+                                    b.folder,b.created FROM jobs j JOIN batches b ON j.batch=b.id
+                                    ORDER BY b.created DESC,j.rowid"""):
+            item = dict(r)
+            item.update(json.loads(item.pop("info")))
+            rows.append(item)
+        return dict(jobs=rows, now=time.time(), directory=str(self.exports), **self.settings())
+
+    def update(self, key, info):
+        info["updated"] = time.time()
+        with self.db:
+            self.db.execute("UPDATE jobs SET info=? WHERE id=?", (json.dumps(info), key))
+
+    def finish(self, key, state, info, message):
+        info.update(phase=message, updated=time.time())
+        with self.db:
+            self.db.execute("UPDATE jobs SET state=?,ended=?,info=? WHERE id=?",
+                            (state, time.time(), json.dumps(info), key))
+
+    def cancel(self, key):
+        row = self.row(key)
+        if row["state"] not in ACTIVE or row["result"]:
+            raise ValueError("This job is already finished or saving.")
+        self.finish(key, "cancelled", json.loads(row["info"]), "Cancelled")
+        if key in self.tasks:
+            self.tasks[key].cancel()
+        self.pump()
+
+    def retry(self, key):
+        row = self.row(key)
+        if row["state"] not in RETRYABLE:
+            raise ValueError("Only failed, cancelled or interrupted jobs can be retried.")
+        self.capacity(1)
+        with self.db:
+            self.db.execute("UPDATE jobs SET state='queued',started=NULL,ended=NULL,info=? WHERE id=?",
+                            (json.dumps(status("Waiting to retry")), key))
+        self.pump()
+
+    def pump(self):
+        if self.closing:
+            return
+        config = self.settings()
+        room = config["parallel"] - len(self.tasks)
+        if config["pause"] or room <= 0:
+            return
+        pending = self.db.execute("SELECT id FROM jobs WHERE state='queued' ORDER BY rowid").fetchall()
+        for row in pending:
+            key = row["id"]
+            if key in self.tasks:
+                continue
+            with self.db:
+                self.db.execute("UPDATE jobs SET state='running',started=?,info=? WHERE id=?",
+                                (time.time(), json.dumps(status("Starting")), key))
+            task = asyncio.create_task(self.process(key))
+            self.tasks[key] = task
+            task.add_done_callback(lambda done, k=key: self.release(k, done))
+            room -= 1
+            if room <= 0:
+                break
+
+    def release(self, key, task):
+        self.tasks.pop(key, None)
+        if not task.cancelled() and task.exception():
+            # Pause if a local persistence failure escaped the normal error path.
+            with self.db:
+                self.db.execute("UPDATE settings SET pause='Local storage error. Check disk space and restart.'")
+        self.pump()
+
+    def event(self, key, info, kind, **data):
+        if kind == "call":
+            info.update(phase=data["title"], calls=data["number"], maximum=data["maximum"],
+                        characters=0, detail="Sending request")
+        elif kind == "section":
+            info.update(phase=data["title"])
+        elif kind in ("connected", "accepted"):
+            info["detail"] = "OpenAI connected" if kind == "connected" else "OpenAI accepted the request"
+        elif kind == "receiving":
+            info.update(characters=data["characters"], detail="Receiving output")
+            if time.time() - info["updated"] < 1:
+                return
+        elif kind == "checking":
+            info.update(phase="Checking evidence and protected lines", tokens=info["tokens"]+(data.get("tokens") or 0),
+                        characters=data.get("characters", 0), detail="Response received")
+        if kind != "receiving":
+            info["events"].append([time.time(), info["detail"] if kind in ("connected","accepted") else info["phase"]])
+        self.update(key, info)
+
+    def pause_for_api_error(self, message):
+        if any(f"HTTP {code}" in message for code in (401, 403, 404, 429)):
+            with self.db:
+                self.db.execute("UPDATE settings SET pause=?", ("Check OpenAI access, billing or rate limits before resuming. " + message,))
+
+    async def process(self, key):
+        row = self.row(key)
+        info = json.loads(row["info"])
+        try:
+            common = json.loads(row["common"])
+            common.pop("candidate")
+            job = Job(job=row["description"], **common)
+            job = job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
+            result = await progress.execute(job, lambda kind, **data: self.event(key, info, kind, **data))
+            # Persist the full reviewed result before formatting so a restart cannot
+            # turn a completed request into a second billable call.
+            self.pause_for_api_error(result["stop"])
+            if result["stop"].startswith("Interrupted"):
+                info["warning"] = result["stop"]
+            info.update(phase="Saving files", detail="", score=result["after"], before=result["before"],
+                        changed=bool(result["edits"]), updated=time.time())
+            with self.db:
+                self.db.execute("UPDATE jobs SET result=?,info=? WHERE id=?",
+                                (json.dumps(result, ensure_ascii=False), json.dumps(info), key))
+            data, warnings = await asyncio.to_thread(documents, result)
+            self.save(key, info, data, warnings)
+        except (ValueError, ServiceError) as exc:
+            self.pause_for_api_error(str(exc))
+            self.finish(key, "failed", info, str(exc))
+        except Exception:
+            self.finish(key, "failed", info, "Local processing failed. Check the input and available disk space.")
+
+    def save(self, key, info, data, warnings):
+        row = self.row(key)
+        folder = self.exports / row["folder"]
+        if info.get("warning"):
+            warnings.append(info["warning"])
+        if not info.get("changed"):
+            warnings.append("Original retained. Review the report before using this file.")
+        for fmt, content in data.items():
+            if fmt in info["formats"]:
+                continue
+            parent = folder / "reports" if fmt == "report" else folder
+            path = parent / (row["stem"] + SUFFIX[fmt])
+            try:
+                folder.mkdir(mode=0o700, exist_ok=True)
+                parent.mkdir(mode=0o700, exist_ok=True)
+                if not parent.resolve().is_relative_to(self.exports):
+                    raise OSError("Invalid export directory")
+                # Publish a complete file without replacing an existing one.
+                tmp = parent / ("." + uuid4().hex)
+                try:
+                    with tmp.open("xb") as output:
+                        output.write(content)
+                    os.link(tmp, path)
+                finally:
+                    tmp.unlink(missing_ok=True)
+                info["formats"].append(fmt)
+                self.update(key, info)
+            except OSError:
+                warnings.append(f"Could not save {fmt}. Check the export folder and disk space.")
+        info["warning"] = " ".join(warnings)
+        self.finish(key, "done", info, "Review needed" if warnings else "Ready for review")
+
+    def file(self, key, fmt):
+        row = self.row(key)
+        if fmt not in SUFFIX or fmt not in json.loads(row["info"])["formats"]:
+            raise ValueError("This format is unavailable.")
+        path = self.exports / row["folder"] / ("reports" if fmt == "report" else "") / (row["stem"] + SUFFIX[fmt])
+        if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(self.exports):
+            raise ValueError("The saved file is missing or has moved.")
+        return path
+
+    def archive(self, keys, fmt):
+        if fmt not in SUFFIX and fmt != "all":
+            raise ValueError("Unknown download format.")
+        entries = []
+        for key in dict.fromkeys(keys):
+            row = self.row(key)
+            for ext in json.loads(row["info"])["formats"]:
+                if fmt in ("all", ext):
+                    path = self.file(key, ext)
+                    entries.append((path, path.relative_to(self.exports).as_posix()))
+        if not entries:
+            raise ValueError("No matching exports are ready.")
+        return entries
+
+    async def close(self):
+        self.closing = True
+        tasks = list(self.tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self.recover()
+        self.db.close()
+        self.owner.close()
+
+
+def compress(entries):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, name in entries:
+            archive.write(path, name)
+    return out.getvalue()

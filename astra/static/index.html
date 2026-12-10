@@ -5,20 +5,52 @@
 <title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script>
 </head>
 <body>
-<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><span class="model" id="model">GPT-6.2 Astra · Extra High</span></div></header>
+<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Extra High</span></div></header>
 <main class="wrap">
 <div id="notice" role="status" hidden></div>
-<section id="inputs">
-<div class="eyebrow">01 / SOURCE MATERIAL</div>
-<h1>Tailor your resume.</h1>
-<p class="intro">Match your experience to a role. Review every editable line before the rewrite begins.</p>
-<div class="grid">
-<article><div class="bar"><h2><label for="resume">Your resume</label></h2><button data-file="resume">Upload file</button></div>
-<textarea id="resume" maxlength="80000" placeholder="Paste your resume here, including section headings and client details."></textarea><small>DOCX, text PDF, TXT or Markdown · 5 MB</small></article>
-<article><div class="bar"><h2><label for="job">Job description</label></h2><button data-file="job">Upload file</button></div>
-<textarea id="job" maxlength="45000" placeholder="Paste the full posting, including required and preferred qualifications."></textarea><small>Include the role title and responsibilities.</small></article>
+<section id="board" hidden>
+<div class="eyebrow">GENERATION DASHBOARD</div>
+<div class="bar"><h1>Resume queue</h1><button class="primary" id="addBatch">+ New batch</button></div>
+<p class="intro">You can close this tab after submission. Keep the local Python server running and your computer awake.</p>
+<article class="overview">
+<div class="bar"><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
+<div id="metrics"></div>
+<progress id="completion" max="1" value="0" aria-label="Finished jobs"></progress>
+<div class="bar"><span id="totals"></span><small id="capacity"></small></div><small id="average"></small>
+</article>
+<article class="workers">
+<div class="bar"><strong>Queue controls</strong><div class="tools"><label for="parallel">Parallel jobs</label><input type="number" id="parallel" min="1" max="60" value="4"><button id="setParallel">Apply</button><button id="pause">Pause queue</button></div></div>
+<small id="workerNote"></small><p id="pauseReason" class="warn" hidden></p>
+</article>
+<div class="bar filters">
+<div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
+<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
+<div class="tools"><select id="zipFormat" aria-label="ZIP contents"><option value="docx">Word</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="report">Reports</option><option value="all">All formats</option></select><button id="zip">Download ZIP</button></div>
 </div>
-<input type="file" id="upload" accept=".txt,.md,.pdf,.docx" hidden>
+<p class="muted" id="zipHint"></p>
+<div id="jobList"></div>
+<p class="muted">Local export folder <code id="directory"></code></p>
+</section>
+<section id="inputs">
+<div class="eyebrow">01 / NEW BATCH</div>
+<h1>Tailor your resume.</h1>
+<p class="intro">Use one source resume for up to 60 job descriptions. Each job gets its own review and named files.</p>
+<div class="grid setup">
+<article><div class="bar"><h2><label for="resume">Source resume</label></h2><button id="uploadResume">Upload file</button></div>
+<textarea id="resume" maxlength="80000" placeholder="Paste your resume, including section headings and client details."></textarea>
+<small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
+<label class="field">Candidate name for filenames<input id="candidate" maxlength="160" placeholder="First and last name"></label>
+<small>Check the name suggested from the first line. Changing this field affects filenames only.</small>
+</article>
+<article><div class="bar"><h2>Target jobs <small id="countJobs"></small></h2><button id="addJob">+ Add job</button></div>
+<div class="tools importTools"><button id="uploadJobs">Upload job files</button><button id="importCSV">Import CSV</button><a href="/assets/jobs-template.csv" download>CSV template</a></div>
+<small>Paste one posting per job or import multiple files. Check each suggested title and optional hiring client before queuing.</small>
+<div id="postings"></div>
+</article>
+</div>
+<input type="file" id="resumeFile" accept=".txt,.md,.pdf,.docx" hidden>
+<input type="file" id="jobFiles" accept=".txt,.md,.pdf,.docx" multiple hidden>
+<input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review editable lines →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted"></p>
 <details><summary>What stays fixed?</summary><p>Only selected summary, technical skills and client responsibility lines can change. Check imported text for missing details or unusual headings. The export uses a fresh single-column layout. Your reviewed text is the source of truth.</p></details>
@@ -28,7 +60,7 @@
 <p class="intro">Only checked lines can change. Uncheck any profile, title, project, client or other detail that was misclassified. Check each client’s bullets.</p>
 <div class="review">
 <article><div class="bar"><h2>Source lines</h2><button id="back">Edit inputs</button></div><div id="lines"></div></article>
-<article class="options"><h2>Rewrite settings</h2><p id="counts"></p>
+<article class="options"><h2>Rewrite settings</h2><p id="counts"></p><p id="batchSummary"></p>
 <p class="muted">Missing a section? Go back and put its heading on a separate line. Use Professional Summary, Technical Skills and Professional Experience.</p>
 <label for="mode">Workflow</label>
 <select id="mode"><option value="single">Quick · one call</option><option value="review">Separate review rounds</option></select>
@@ -40,23 +72,12 @@
 <details><summary>Fictional test resumes</summary><label class="check"><input id="cal" type="checkbox"> Allow invented claims for a grading experiment only</label></details>
 <p id="warning" class="warn" hidden>Test documents can include fictional claims. Never submit these for employment.</p>
 <label class="check"><input type="checkbox" id="confirm"> I checked the imported text and selected only summary, skills and responsibilities.</label>
-<button class="primary" id="run" disabled>Tailor and score →</button>
-<p class="muted">Generation sends resume text and the job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
+<button class="primary" id="run" disabled>Queue batch →</button>
+<p class="muted">The app stores inputs and results locally. Generation sends resume text, the target title and job description to OpenAI. Some contact patterns are masked. Review the inputs for sensitive data.</p>
 </article></div>
 </section>
-<section id="running" hidden>
-<div class="eyebrow">LIVE PROGRESS</div><h1 id="phase" role="status">Preparing your resume</h1>
-<article class="tracker">
-<div class="bar"><strong id="call">Connecting to the local app</strong><span id="elapsed" role="timer">0:00 elapsed</span></div>
-<progress aria-label="Generation in progress"></progress>
-<p id="activity">Waiting for the local app.</p>
-<p id="signal" class="muted"></p><p id="reference" class="muted"></p>
-<ol id="timeline" aria-label="Activity history"></ol>
-<button id="cancel">Stop run</button>
-<p class="muted">Keep this tab open. Stopping discards this run and prevents further rounds. OpenAI may still charge for work already submitted.</p>
-</article></section>
 <section id="result" hidden>
-<div class="eyebrow" id="kind"></div><h1>Resume review</h1>
+<div class="eyebrow" id="kind"></div><h1 id="resultTitle">Resume review</h1>
 <p id="stop" class="intro"></p>
 <p id="timing"></p>
 <div id="scores" class="scores"></div>
@@ -64,6 +85,7 @@
 <div class="actions" id="downloads"><button class="primary" data-download="docx">Download Word</button><button data-download="pdf">PDF</button><button data-download="txt">Plain text</button><button data-download="report">Full report</button><button id="again">Back to inputs</button></div>
 <div class="grid results"><article><h2>Resume preview</h2><pre id="preview"></pre></article>
 <article><h2>Review notes</h2><p id="reason"></p><h3>Remaining deductions</h3><div id="gaps"></div>
+<details id="targetDetails"><summary>Target posting and settings</summary><p id="targetSettings"></p><pre id="targetText"></pre></details>
 <details open><summary id="changeCount"></summary><div id="changes"></div></details>
 <details><summary>Read full evaluation</summary><pre id="report"></pre></details></article></div>
 </section>
