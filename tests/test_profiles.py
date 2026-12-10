@@ -65,6 +65,27 @@ class SavedProfiles(unittest.TestCase):
             self.assertTrue(same["confirmed"])
             self.assertEqual(same["id"],draft["id"])
 
+    def test_upgrade_repairs_cached_location_without_duplicating_saved_profile(self):
+        source = SOURCE.replace("Client: Northwind", "Client: Northwind (Seattle, WA)")
+        with self.client() as c:
+            saved = self.save(c, source)
+        db = sqlite3.connect(self.db)
+        with db:
+            details = json.loads(db.execute("SELECT details FROM profiles").fetchone()[0])
+            details["roles"][0]["client"] = "Northwind (Seattle, WA"
+            details["revision"] = "0" * 64
+            db.execute("UPDATE profiles SET revision=?, details=?", (details["revision"], json.dumps(details)))
+            db.execute("DELETE FROM profile_migrations WHERE name='client-parentheses'")
+        db.close()
+        with self.client() as c:
+            updated = c.get("/queue/profiles/" + saved["id"]).json()
+            self.assertEqual(updated["roles"][0]["client"], "Northwind (Seattle, WA)")
+            self.assertEqual(updated["revision"], saved["revision"])
+            self.assertTrue(updated["confirmed"])
+            self.assertEqual(updated["source"], source)
+            self.assertEqual(self.save(c, source)["id"], saved["id"])
+            self.assertEqual(len(c.get("/queue/profiles").json()), 1)
+
     def test_delete_cancelled_and_queued_jobs_keeps_reusable_profile(self):
         with self.client() as c:
             c.post("/queue/settings", json={"paused": True})

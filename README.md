@@ -108,6 +108,8 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ### Files and downloads
 
+Client headings preserve location parentheses, including when the dates also appear in parentheses. If an older resume is missing a closing parenthesis, reopen it from the dashboard and download it again. Astra corrects the preview and downloads locally, including ZIP exports. No paid rerun is needed. For affected resumes, Word and PDF downloads use the saved resume text. Any manual changes to the original files remain in your export folder.
+
 The app automatically saves Word, PDF, plain text and a separate evaluation report under `~/Astra-Resumes/exports/YYYY-MM-DD/HHMMSS_batchID/`. Each day uses the local date when you queued the postings, even if processing finishes the next day. Each submission has its own time and ID subfolder. ZIP downloads preserve this layout. Reports are under `reports/`. In Finder press **Command + Shift + G** and paste the export path. The dashboard also shows the exact location.
 
 On the first restart after updating, Astra moves recognized older batch folders into their date folders and updates the dashboard paths. If a destination conflicts or permissions prevent a move, the original stays in place and the dashboard shows a warning. Untracked folders are left alone. Update any external shortcuts to moved files.

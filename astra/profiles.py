@@ -45,6 +45,27 @@ class Profiles:
             CREATE TABLE IF NOT EXISTS profile_migrations (name TEXT PRIMARY KEY);
         """)
         self.import_history()
+        self.refresh_client_labels()
+
+    def refresh_client_labels(self):
+        """Refresh cached headings once, preserving approval only for punctuation fixes."""
+        migration = "client-parentheses"
+        if self.db.execute("SELECT 1 FROM profile_migrations WHERE name=?", (migration,)).fetchone():
+            return
+        with self.db:
+            for row in self.db.execute("SELECT * FROM profiles WHERE details LIKE '%(%'").fetchall():
+                old = json.loads(row["details"])
+                facts, selected = candidate.extract(row["source"])
+                if old == facts or self.by_revision(facts["revision"]):
+                    continue
+                # Never silently approve a different interpretation of the source.
+                old["revision"] = facts["revision"]
+                for role in old["roles"]:
+                    role["client"] = candidate.client_label(role["client"])
+                if old == facts and selected == json.loads(row["selected"]):
+                    self.write(row["id"], row["name"], row["source"], facts, selected,
+                               row["confirmed"], row["used"])
+            self.db.execute("INSERT INTO profile_migrations VALUES (?)", (migration,))
 
     def import_history(self):
         # Run once even on an empty database. Never resurrect a deliberately removed profile.

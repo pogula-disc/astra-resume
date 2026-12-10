@@ -54,6 +54,21 @@ def submission(source=SOURCE):
 
 
 class Extraction(unittest.TestCase):
+    def test_client_location_and_dates_have_separate_parentheses(self):
+        for heading in ("Client: Northwind (Seattle, WA)",
+                        "Client: Northwind (Seattle, WA",
+                        "Northwind (Seattle, WA)",
+                        "Client: Northwind (Seattle, WA) (Jan 2024 – Present)"):
+            with self.subTest(heading=heading):
+                text = f"Alex Morgan\nExperience\n{heading}\nSenior Software Engineer | Jan 2024 – Present\n• Built APIs."
+                role = candidate.extract(text)[0]["roles"][0]
+                self.assertEqual(role["client"], "Northwind (Seattle, WA)")
+                self.assertEqual(role["title"], "Senior Software Engineer")
+                self.assertEqual(role["dates"], "Jan 2024 – Present")
+        self.assertEqual(candidate.role_details(["Client: Harbor (2020 – 2022)"], [])["client"], "Harbor")
+        self.assertEqual(candidate.client_label("Northwind (NW) (Seattle, WA)"), "Northwind (NW) (Seattle, WA)")
+        self.assertEqual(candidate.client_label("Northwind (WA / OR)"), "Northwind (WA / OR)")
+
     def test_facts_and_boundaries(self):
         data, ids = candidate.extract(SOURCE)
         self.assertEqual(data["name"],"Alex Morgan")

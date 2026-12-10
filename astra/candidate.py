@@ -67,13 +67,28 @@ def header_details(lines, name):
     return unique(extras)
 
 
+def client_label(value):
+    """Close a truncated trailing qualifier, leaving balanced names untouched."""
+    if value.count("(") <= value.count(")"):
+        return value
+    # Multiple client/employer labels can share one heading.
+    parts = value.split(" / ")
+    for i, part in enumerate(parts):
+        if part.count("(") == part.count(")") + 1 and part.rpartition("(")[2].strip():
+            parts[i] = part.rstrip() + ")" + part[len(part.rstrip()):]
+    return " / ".join(parts)
+
+
 def role_details(lines, duties):
     clients, titles, dates, unknown = [], [], [], []
     for line in lines:
         if not (OTHER.match(line) and not re.match(r"(?i)^(duration|dates?|period)", line)):
             dates.extend(field_values(PERIOD, line))
-        for part in DIVIDE.split(PERIOD.sub("", line)):
-            part = part.strip(" ,()–—-\t")
+        # Remove empty date wrappers such as (Jan 2024 – Present). A closing
+        # parenthesis on a location or company abbreviation belongs to the name.
+        undated = re.sub(r"\(\s*\)", "", PERIOD.sub("", line))
+        for part in DIVIDE.split(undated):
+            part = part.strip(" ,–—-\t")
             if not part or OTHER.match(part):
                 continue
             if CLIENT.match(part):
@@ -87,7 +102,7 @@ def role_details(lines, duties):
                     unknown.append(pair[1])
             elif not META.match(part) and len(part.split()) <= 10:
                 unknown.append(part)
-    return dict(client=" / ".join(unique(clients) or unknown[:1]), title=" / ".join(unique(titles)),
+    return dict(client=client_label(" / ".join(unique(clients) or unknown[:1])), title=" / ".join(unique(titles)),
                 dates=" / ".join(unique(dates)), details=lines, responsibilities=duties)
 
 

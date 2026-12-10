@@ -262,9 +262,10 @@ async def detail(key: str):
     row = app.state.queue.row(key)
     result = json.loads(row["result"]) if row["result"] else None
     if result:
+        result["resume"] = display.client_headings(result["resume"])
         result["template"] = list(files.styled(result["resume"]))
         result["generated"] = result.get("fictional", False)
-        result["report"] = display.report(result["report"])
+        result["report"] = display.report(display.client_headings(result["report"]))
         for field in ("status", "stop"):
             result[field] = display.label(result[field])
     return dict(common=json.loads(row["common"]), job=row["description"], title=row["title"],
@@ -277,8 +278,13 @@ async def saved_preview(key: str):
     if row["state"] != "done" or not row["result"]:
         raise ValueError("This resume is not ready to preview.")
     result, info = json.loads(row["result"]), json.loads(row["info"])
-    return dict(stem=display.stem(row["stem"]), formats=info["formats"], warning=display.preview_warning(info["warning"]),
-                resume=result["resume"], template=list(files.styled(result["resume"])),
+    resume = display.client_headings(result["resume"])
+    warning = display.preview_warning(info["warning"])
+    if resume != result["resume"]:
+        warning = (warning + " Client punctuation corrected. Word and PDF downloads use the saved resume. "
+                   "Any manual file edits remain in your original export folder.").strip()
+    return dict(stem=display.stem(row["stem"]), formats=info["formats"], warning=warning,
+                resume=resume, template=list(files.styled(resume)),
                 calibration=result.get("calibration", False))
 
 
@@ -316,10 +322,11 @@ async def change(key: str, action: Literal["cancel", "retry", "cancel-batch"]):
 
 @app.get("/queue/jobs/{key}/file/{fmt}")
 async def download_saved(key: str, fmt: str):
-    path = app.state.queue.file(key, fmt)
-    response = FileResponse(path, filename=display.stem(path.name))
-    if fmt == "report":
-        return Response(await asyncio.to_thread(display.report_bytes, path), media_type="text/plain",
+    source = app.state.queue.download(key, fmt)
+    response = FileResponse(source.path, filename=display.stem(source.path.name))
+    data = await asyncio.to_thread(source.replacement)
+    if data is not None:
+        return Response(data, media_type=response.media_type,
                         headers={"Content-Disposition": response.headers["Content-Disposition"]})
     return response
 

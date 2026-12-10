@@ -3,7 +3,7 @@ import re
 import unicodedata
 from typing import Literal
 
-from .candidate import extract, section_key
+from .candidate import client_label, extract, section_key
 from .engine import LABEL, literal, phrases
 from .layout import BULLET, CLIENT, LOOKUP, PRIVATE
 from .model import Review, ServiceError, Strict
@@ -176,7 +176,7 @@ def render(answer, fixed):
             fields = fixed["roles"][i - 1]
             client, dates = fields["client"], fields["dates"]
         else:
-            client = field(f"Role {i} client", role.client)
+            client = client_label(field(f"Role {i} client", role.client))
             dates = field(f"Role {i} dates", role.dates)
         bullets = items(f"Role {i} bullet", role.bullets)
         if not bullets and not fixed:
@@ -247,7 +247,7 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
             if issues:
                 raise ValueError(" ".join(issues))
             if fixed and (answer.education != fixed["education"] or
-                          [dict(client=r.client, dates=r.dates) for r in answer.roles] != fixed["roles"]):
+                          [dict(client=client_label(r.client), dates=r.dates) for r in answer.roles] != fixed["roles"]):
                 raise ValueError("Fixed details were restored locally. The model scored different details.")
             review = answer.review
             validate_grade(review, first)

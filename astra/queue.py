@@ -1,5 +1,6 @@
 """A single local server owns the durable queue. HTTP requests never own generation tasks."""
 import asyncio
+from dataclasses import dataclass
 import hashlib
 import io
 import json
@@ -538,7 +539,9 @@ class Queue:
         self.finish(key, "done", info, "Review needed" if warnings else "Ready for review")
 
     def file(self, key, fmt):
-        row = self.row(key)
+        return self.export_path(self.row(key), fmt)
+
+    def export_path(self, row, fmt):
         if fmt not in SUFFIX or fmt not in json.loads(row["info"])["formats"]:
             raise ValueError("This format is unavailable.")
         path = self.exports / row["folder"] / ("reports" if fmt == "report" else "") / (row["stem"] + SUFFIX[fmt])
@@ -546,19 +549,27 @@ class Queue:
             raise ValueError("The saved file is missing or has moved.")
         return path
 
+    def download(self, key, fmt):
+        row = self.row(key)
+        path = self.export_path(row, fmt)
+        corrected = display.corrected_resume(json.loads(row["result"])) if row["result"] else None
+        return SavedExport(path, fmt, corrected)
+
     def archive(self, keys, fmt):
         if fmt not in SUFFIX and fmt != "all":
             raise ValueError("Unknown download format.")
         entries = []
         for key in dict.fromkeys(keys):
             row = self.row(key)
+            corrected = display.corrected_resume(json.loads(row["result"])) if row["result"] else None
             for ext in json.loads(row["info"])["formats"]:
                 if fmt in ("all", ext):
-                    path = self.file(key, ext)
+                    path = self.export_path(row, ext)
                     parent = display.folder(row["folder"])
                     if ext == "report":
                         parent += "/reports"
-                    entries.append((path, parent + "/" + display.stem(row["stem"]) + SUFFIX[ext]))
+                    name = parent + "/" + display.stem(row["stem"]) + SUFFIX[ext]
+                    entries.append((SavedExport(path, ext, corrected), name))
         if not entries:
             raise ValueError("No matching exports are ready.")
         return entries
@@ -575,12 +586,35 @@ class Queue:
         self.owner.close()
 
 
+@dataclass(frozen=True)
+class SavedExport:
+    path: Path
+    fmt: str
+    corrected: str | None
+
+    def replacement(self):
+        """Return a corrected copy when needed. None streams the original file as is."""
+        if self.fmt == "report":
+            return display.text_bytes(self.path, is_report=True)
+        if self.corrected is None:
+            return None
+        if self.fmt == "txt":
+            return display.text_bytes(self.path)
+        if self.fmt == "docx":
+            return files.word(self.corrected)
+        if self.fmt == "pdf":
+            with PDF_LOCK:
+                return files.pdf(self.corrected)
+        return None
+
+
 def compress(entries):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, name in entries:
-            if path.parent.name == "reports" and path.name.endswith(SUFFIX["report"]):
-                archive.writestr(name, display.report_bytes(path))
+        for source, name in entries:
+            data = source.replacement()
+            if data is None:
+                archive.write(source.path, name)
             else:
-                archive.write(path, name)
+                archive.writestr(name, data)
     return out.getvalue()

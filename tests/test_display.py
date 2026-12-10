@@ -10,13 +10,69 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+from docx import Document
 from fastapi.testclient import TestClient
+from pypdf import PdfReader
 
 from astra import display, fictional, progress
 from astra.web import app
 
 
 class ResumeLabels(unittest.TestCase):
+    def test_only_client_heading_changes_and_inline_dates_stay_outside_location(self):
+        original = "Client: Northwind (Seattle, WA | 2024 – Present\r\n• Reviewed draft (pending\r\n"
+        fixed = original.replace("WA |", "WA) |")
+        self.assertEqual(display.client_headings(original), fixed)
+        self.assertEqual(display.client_headings(fixed), fixed)
+
+    def test_old_location_fixed_in_preview_downloads_and_zip_without_overwriting_files(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, ASTRA_HOME=home, OPENAI_API_KEY="offline"))
+        heading = "Client: Northwind Retail (Seattle, WA)"
+        role = "Senior Software Engineer | Mar 2022 – Present"
+        result = fictional.demo()
+        for key in ("resume", "report"):
+            result[key] = result[key].replace("Client: Northwind Retail", heading[:-1])
+        execute = self.enterContext(patch.object(progress, "execute", return_value=result))
+
+        def check(fmt, content):
+            if fmt == "docx":
+                text = "\n".join(p.text for p in Document(io.BytesIO(content)).paragraphs)
+            elif fmt == "pdf":
+                text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(content)).pages)
+            else:
+                text = content.decode()
+            self.assertIn(heading + "\n" + role, text)
+
+        with TestClient(app, headers={"X-Astra": "1"}) as client:
+            client.post("/queue/generate", json=dict(generated=True, request_id=uuid4().hex,
+                        postings=[dict(title="Engineer", job="Build services")])).raise_for_status()
+            for _ in range(100):
+                item = client.get("/queue").json()["jobs"][0]
+                if item["state"] == "done":
+                    break
+                time.sleep(.02)
+            self.assertEqual(item["state"], "done")
+            folder = Path(home, "exports", item["folder"])
+            originals = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+            self.assertIn(heading[:-1] + "\n", next(folder.glob("*.txt")).read_text())
+            base = "/queue/jobs/" + item["id"]
+            preview = client.get(base + "/preview").json()
+            self.assertIn([heading, "client"], preview["template"])
+            self.assertIn(heading, preview["resume"])
+            review = client.get(base).json()["result"]
+            self.assertEqual(review["resume"], preview["resume"])
+            self.assertIn(heading, review["report"])
+            for fmt in ("docx", "pdf", "txt", "report"):
+                check(fmt, client.get(base + "/file/" + fmt).content)
+            archive = client.post("/queue/archive", json={"ids": [item["id"]], "format": "all"})
+            with zipfile.ZipFile(io.BytesIO(archive.content)) as z:
+                self.assertEqual(len(z.namelist()), 4)
+                for name in z.namelist():
+                    check(name.rsplit(".", 1)[1], z.read(name))
+            self.assertTrue(all(p.read_bytes() == data for p, data in originals.items()))
+            execute.assert_awaited_once()
+
     def test_old_report_preserves_resume_and_edits(self):
         body = "Complete fictional resume\r\nWriting fictional responsibilities\r\n"
         original = ("Fictional grading exercise. Do not submit.\r\nMy own edits\r\n"

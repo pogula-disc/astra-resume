@@ -1,6 +1,8 @@
 """Present old exports using current labels without renaming or overwriting user files."""
 import re
 
+from .candidate import client_label
+
 OLD_PREFIX = "TEST ONLY - "
 OLD_LABELS = {
     "Writing and scoring the fictional resume": "Writing and scoring the resume",
@@ -49,6 +51,17 @@ def dashboard(item):
     return item
 
 
+def client_headings(text):
+    """Repair only client lines, retaining line endings and all surrounding prose."""
+    return re.sub(r"(?im)^[ \t]*Client[ \t]*:[^|\r\n]*", lambda m: client_label(m.group()), text)
+
+
+def corrected_resume(result):
+    original = result["resume"]
+    corrected = client_headings(original)
+    return corrected if corrected != original else None
+
+
 def report(text):
     # Only change app-authored headings and notices. Preserve the embedded resume verbatim.
     old = "Fictional grading exercise. Do not submit."
@@ -71,10 +84,11 @@ def report(text):
     return label(head) + heading + parts[2]
 
 
-def report_bytes(path):
+def text_bytes(path, *, is_report=False):
     original = path.read_bytes()
     try:
-        return report(original.decode("utf-8")).encode("utf-8")
+        text = client_headings(original.decode("utf-8"))
+        return (report(text) if is_report else text).encode("utf-8")
     except UnicodeDecodeError:
         return original
 

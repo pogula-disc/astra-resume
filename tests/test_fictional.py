@@ -35,6 +35,24 @@ def exercise(*responses, keep=False, improve=False):
 
 
 class PostingOnly(unittest.TestCase):
+    def test_client_location_in_generated_and_fixed_roles(self):
+        answer = fictional.example_answer()
+        name = "Northwind Retail (Seattle, WA)"
+        answer.roles[0].client = name[:-1]
+        result, _ = exercise(answer)
+        self.assertIn("Client: " + name + "\nSenior Software Engineer | ", result["resume"])
+        source = SOURCE.replace("Northwind Retail", name)
+        calls = []
+
+        def ask(schema, instructions, data):
+            calls.append(data)
+            return answer
+
+        result = run(source, "Payments", IDS, fictional=True, keep_details=True, call=ask)
+        self.assertEqual(calls[0]["fixed_roles"][0]["client"], name)
+        self.assertIn("Client: " + name + "\nSenior Software Engineer | ", result["resume"])
+        self.assertEqual(result["after"], 95)
+
     def test_no_narrative_or_original_score(self):
         result, calls = exercise(fictional.example_answer())
         self.assertEqual(calls, [{"posting": "Payment services"}])
