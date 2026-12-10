@@ -65,6 +65,22 @@ class SavedProfiles(unittest.TestCase):
             self.assertTrue(same["confirmed"])
             self.assertEqual(same["id"],draft["id"])
 
+    def test_delete_cancelled_and_queued_jobs_keeps_reusable_profile(self):
+        with self.client() as c:
+            c.post("/queue/settings", json={"paused": True})
+            saved = self.save(c)
+            url = "/queue/profiles/" + saved["id"]
+            c.post(url + "/generate", json=generation(saved, 2))
+            a, b = ["/queue/jobs/" + j["id"] for j in c.get("/queue").json()["jobs"]]
+            self.assertEqual(c.post(a + "/cancel", json={}).status_code, 200)
+            self.assertEqual(c.post(a + "/delete", json={"confirmed": False}).status_code, 422)
+            for path in (a, b):
+                self.assertEqual(c.post(path + "/delete", json={"confirmed": True}).status_code, 200)
+        with self.client() as c:
+            self.assertEqual(c.get("/queue").json()["jobs"], [])
+            self.assertEqual(c.get(url).json()["source"], SOURCE)
+            self.assertEqual(c.post(url + "/generate", json=generation(saved)).status_code, 202)
+
     def test_two_batches_no_source_and_60_active_limit(self):
         with self.client() as c:
             c.post("/queue/settings",json={"paused":True})

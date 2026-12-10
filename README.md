@@ -100,7 +100,10 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ### Delete and export
 
-- **Delete** asks for confirmation before permanently removing a completed version from local history and deleting the files recorded for that version, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. The app leaves other files and folders alone. If a filesystem error interrupts deletion, correct the problem and retry.
+- The status menu shows **All statuses**, **Queued**, **Running**, **Completed**, **Failed**, **Interrupted** and **Cancelled**. Scores and review warnings stay on each job. A finished resume with a warning appears under **Completed**.
+- **Delete** is available on every job. Confirm to permanently remove its local history, drafts and tracked files, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. If a filesystem error interrupts deletion, correct the problem and retry.
+- Deleting a queued job removes it from the queue. Deleting a running Standard or Fast job stops its local worker. Work already sent to OpenAI may still be billed.
+- For OpenAI Batch, deletion excludes the job from pending submissions. If already submitted, Astra discards that job’s result and keeps other pending jobs running. When you delete the last pending job, Astra requests cancellation of the submitted batch. Keep the server running while it contacts OpenAI. Charges may still apply.
 - When the last job in a batch is deleted, the batch copy of its source is removed. Its saved candidate profile remains available. Other batches, including reruns with their own copy of the source, remain independent. Separate downloads, backups, provider records and incurred charges remain. Dashboard cost totals cover retained jobs.
 
 ### Files and downloads

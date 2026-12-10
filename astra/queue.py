@@ -297,8 +297,8 @@ class Queue:
 
     def delete(self, key):
         row = self.row(key)
-        if row["state"] != "done":
-            raise ValueError("Only completed resumes can be deleted.")
+        info = json.loads(row["info"])
+        group = info.get("group") if row["state"] == "running" else None
         # Preflight every tracked path. Never recursively remove a shared batch or date directory.
         folder = self.exports / row["folder"]
         if (not folder.is_relative_to(self.exports) or folder == self.exports
@@ -306,7 +306,7 @@ class Queue:
             raise ValueError("Invalid saved export path.")
         paths = []
         try:
-            for fmt in json.loads(row["info"])["formats"]:
+            for fmt in info.get("formats", []):
                 if fmt not in SUFFIX:
                     raise ValueError("Unknown saved format.")
                 parent = folder / "reports" if fmt == "report" else folder
@@ -320,13 +320,18 @@ class Queue:
         except (OSError, RuntimeError) as exc:
             raise ValueError("Could not finish removing the exports. Check file permissions and retry deletion.") from exc
         with self.db:
+            self.db.execute("DELETE FROM test_drafts WHERE job=?", (key,))
             self.db.execute("DELETE FROM jobs WHERE id=?", (key,))
+            if group:
+                self.remote.detach(group)
             self.legacy_reasons.pop(key, None)
             removed = self.db.execute("""DELETE FROM batches WHERE id=?
                                AND NOT EXISTS (SELECT 1 FROM jobs WHERE batch=?)""",
                             (row["batch"], row["batch"]))
             if removed.rowcount:
                 self.db.execute("DELETE FROM batch_profiles WHERE batch=?", (row["batch"],))
+        if key in self.tasks:
+            self.tasks[key].cancel()
 
     def retry(self, key):
         row = self.row(key)
@@ -441,7 +446,8 @@ class Queue:
     def checkpoint_test(self, key, result):
         # Keep interim drafts separate from completed results so cancellation still works.
         with self.db:
-            self.db.execute("INSERT OR REPLACE INTO test_drafts VALUES (?,?)", (key, json.dumps(result)))
+            self.db.execute("""INSERT OR REPLACE INTO test_drafts
+                               SELECT id, ? FROM jobs WHERE id=? AND state='running'""", (json.dumps(result), key))
 
     def restore_test(self, key, info):
         row = self.db.execute("SELECT draft FROM test_drafts WHERE job=?", (key,)).fetchone()
@@ -474,9 +480,13 @@ class Queue:
             self.db.execute("DELETE FROM test_drafts WHERE job=?", (key,))
 
     async def complete(self, key, info, result):
+        if not self.db.execute("SELECT 1 FROM jobs WHERE id=? AND state='running'", (key,)).fetchone():
+            return
         self.record_result(key, info, result)
         data, warnings = await asyncio.to_thread(documents, result)
-        self.save(key, info, data, warnings)
+        # A shared batch can still be rendering documents when one of its jobs is deleted.
+        if self.db.execute("SELECT 1 FROM jobs WHERE id=?", (key,)).fetchone():
+            self.save(key, info, data, warnings)
 
     async def process(self, key):
         info = json.loads(self.row(key)["info"])

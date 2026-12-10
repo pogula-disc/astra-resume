@@ -24,7 +24,11 @@
 </article>
 <div class="bar filters">
 <div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
-<option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="done">Completed</option><option value="applications">Earlier resumes</option><option value="tests">Generated resumes</option><option value="covered">Required evidence found</option><option value="gaps">Check requirements</option><option value="met">Score target met</option><option value="below">Below score target</option><option value="issues">Needs attention</option><option value="cancelled">Cancelled</option></select></div>
+<option value="">All statuses</option>
+<option value="queued">Queued</option><option value="running">Running</option>
+<option value="done">Completed</option><option value="failed">Failed</option>
+<option value="interrupted">Interrupted</option><option value="cancelled">Cancelled</option>
+</select></div>
 <div class="tools"><select id="zipFormat" aria-label="ZIP contents"><option value="docx">Word</option><option value="pdf">PDF</option><option value="txt">Text</option><option value="report">Reports</option><option value="all">All formats</option></select><button id="zip">Download ZIP</button></div>
 </div>
 <p class="muted" id="zipHint"></p>
@@ -148,11 +152,12 @@
 <div class="actions"><button id="startRerun" class="primary">Queue new version</button><button id="cancelRerun">Cancel</button></div>
 </dialog>
 <dialog id="deleteDialog" aria-labelledby="deleteHeading">
-<h2 id="deleteHeading">Delete this resume permanently?</h2>
+<h2 id="deleteHeading">Delete this job permanently?</h2>
 <p id="deleteName"></p>
-<p>This removes the dashboard entry and its saved Word, PDF, text and report files, including edits at those paths. Its cost drops out of dashboard totals. This cannot be undone.</p>
-<p class="muted">Saved candidate profiles, other versions, separate downloads, provider records and earlier charges are unaffected.</p>
+<p id="deleteActive" class="warn" hidden></p>
+<p>This removes the job, its history and any saved resume and report files, including edits at those paths. Its cost drops out of dashboard totals. This cannot be undone.</p>
+<p class="muted">Your candidate profile, other resumes and separate downloads stay available. Deletion does not reverse charges.</p>
 <p id="deleteError" class="warn" role="alert" hidden></p>
-<div class="actions"><button id="cancelDelete" autofocus>Keep resume</button><button class="danger" id="confirmDelete">Delete permanently</button></div>
+<div class="actions"><button id="cancelDelete" autofocus>Keep job</button><button class="danger" id="confirmDelete">Delete permanently</button></div>
 </dialog>
 </body></html>

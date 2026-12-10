@@ -188,6 +188,78 @@ class BatchAPI(unittest.IsolatedAsyncioTestCase):
         await self.finished()
         self.assertEqual([r["state"] for r in self.rows()],["cancelled","cancelled"])
 
+    async def test_delete_during_upload_rebuilds_before_submission(self):
+        a, b = self.submit()
+        handle = self.handle
+        uploads = []
+
+        def during_upload(req):
+            if req.url.path == "/v1/files":
+                uploads.append(req.content)
+                if len(uploads) == 1:
+                    self.q.delete(a)
+            return handle(req)
+
+        self.handle = during_upload
+        await self.submitted()
+        self.assertEqual(len(uploads), 2)
+        self.assertIn(a.encode(), uploads[0])
+        self.assertNotIn(a.encode(), uploads[1])
+        self.assertIn(b.encode(), uploads[1])
+        self.assertEqual(self.calls.count(("POST", "/v1/batches")), 1)
+
+    async def test_delete_submitted_job_ignores_late_result_and_keeps_sibling(self):
+        a, b = self.submit()
+        await self.submitted()
+        self.q.delete(a)
+        self.outputs = [result(a), result(b)]
+        self.batch.update(status="completed", output_file_id="file_out")
+        await self.finished()
+        self.assertEqual([(r["id"], r["state"]) for r in self.rows()], [(b, "done")])
+        self.assertNotIn(("POST", "/v1/batches/batch_123/cancel"), self.calls)
+        self.assertEqual(list(self.q.exports.rglob("*.docx")), [self.q.file(b, "docx")])
+
+    async def test_delete_last_submitted_job_requests_cancellation(self):
+        a, = self.submit(1)
+        await self.submitted()
+        self.q.delete(a)
+        await self.finished()
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.calls.count(("POST", "/v1/batches/batch_123/cancel")), 1)
+
+    async def test_delete_during_uncertain_submission_never_resubmits(self):
+        a, = self.submit(1)
+        self.lose_reply = True
+        handle = self.handle
+
+        def during_submission(req):
+            if req.url.path == "/v1/batches" and req.method == "POST":
+                self.q.delete(a)
+            return handle(req)
+
+        self.handle = during_submission
+        await self.finished()
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.calls.count(("POST", "/v1/batches")), 1)
+        self.assertEqual(self.calls.count(("POST", "/v1/batches/batch_123/cancel")), 1)
+
+    async def test_delete_during_export_does_not_break_other_results(self):
+        a, b = self.submit()
+        await self.submitted()
+        self.outputs = [result(a), result(b)]
+        original = asyncio.to_thread
+
+        async def during_export(fn, *args, **kwargs):
+            if self.rows()[0]["id"] == a:
+                self.q.delete(a)
+            return await original(fn, *args, **kwargs)
+
+        with patch.object(asyncio, "to_thread", during_export):
+            self.batch.update(status="completed", output_file_id="file_out")
+            await self.finished()
+        self.assertEqual([(r["id"], r["state"]) for r in self.rows()], [(b, "done")])
+        self.assertEqual(list(self.q.exports.rglob("*.pdf")), [self.q.file(b, "pdf")])
+
     async def test_no_unapproved_edit_or_invented_score(self):
         a,=self.submit(1)
         await self.submitted()

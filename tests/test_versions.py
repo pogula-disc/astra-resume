@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -148,14 +149,62 @@ class Versions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(target.read_text(),"keep")
         self.assertEqual(self.q.row(key)["state"],"done")
 
-    async def test_active_jobs_cannot_be_deleted_or_rerun(self):
+    async def test_queued_jobs_can_be_deleted_but_not_rerun(self):
         self.q.configure(Controls(paused=True))
         self.q.submit(Batch(**payload()))
         key = self.q.dashboard()["jobs"][0]["id"]
         with self.assertRaises(ValueError):
-            self.q.delete(key)
-        with self.assertRaises(ValueError):
             self.q.rerun(key,Rerun(**options()))
+        self.q.delete(key)
+        self.q.configure(Controls(paused=False))
+        self.assertFalse(self.q.tasks)
+        self.assertFalse(self.q.has_waiting())
+
+    async def test_delete_failed_cancelled_and_interrupted_without_exports(self):
+        self.q.configure(Controls(paused=True))
+        self.q.submit(Batch(**payload(3)))
+        failed, cancelled, interrupted = self.q.dashboard()["jobs"][:3]
+        self.q.cancel(cancelled["id"])
+        for job, state in [(failed, "failed"), (interrupted, "interrupted")]:
+            info = json.loads(self.q.row(job["id"])["info"])
+            info.pop("formats")
+            self.q.finish(job["id"], state, info, "Stopped")
+        for job in (failed, cancelled, interrupted):
+            self.q.delete(job["id"])
+            with self.assertRaises(ValueError):
+                self.q.row(job["id"])
+        self.assertEqual(len(self.q.dashboard()["jobs"]), 2)
+
+    async def test_running_delete_removes_checkpoint_and_releases_worker(self):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def hold(job, emit, checkpoint):
+            if not started.is_set():
+                checkpoint({"resume": "private draft"})
+                started.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+            return sample.demo(responsibilities_only=True)
+
+        with patch.object(progress, "execute", hold):
+            self.q.configure(Controls(parallel=1))
+            self.q.submit(Batch(**payload(2), generated=True))
+            await until(started.is_set)
+            removed, sibling = self.q.dashboard()["jobs"][:2]
+            self.assertEqual(removed["state"], "running")
+            self.assertEqual(sibling["state"], "queued")
+            self.q.delete(removed["id"])
+            await until(lambda: not self.q.tasks)
+        self.assertTrue(stopped.is_set())
+        self.assertEqual(self.q.row(sibling["id"])["state"], "done")
+        self.q.checkpoint_test(removed["id"], {"resume": "late draft"})
+        self.assertFalse(self.q.db.execute("SELECT 1 FROM test_drafts").fetchone())
+        folder = self.q.exports / removed["folder"]
+        self.assertFalse(list(folder.glob(removed["stem"] + ".*")))
+        self.assertTrue(self.q.file(self.a["id"], "docx").exists())
 
 
 class VersionAPI(unittest.TestCase):

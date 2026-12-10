@@ -467,26 +467,12 @@ function fitText(f) {
   if(f.unchecked)parts.push(f.unchecked+(f.unchecked===1?" unverified citation":" unverified citations"));
   return parts.join("  ·  ");
 }
-function attention(j) {return issue(j)||(j.fit?needsCheck(j.fit):j.target_met===false);}
 function personJobs(){return (board?.jobs||[]).filter(j=>!personChoice||j.profile_id===personChoice);}
 function dayJobs() {return personJobs().filter(j=>!dayChoice||j.day===dayChoice);}
 function batchJobs() {return dayJobs().filter(j=>!batchChoice||j.batch===batchChoice);}
 function visibleJobs() {
   const q=$("search").value.trim().toLowerCase(), filter=$("stateFilter").value;
-  function matches(j){
-    switch(filter){
-      case "":return true;
-      case "covered":return j.state==="done"&&covered(j.fit);
-      case "tests":return j.simulation;
-      case "applications":return !j.simulation;
-      case "gaps":return j.state==="done"&&needsCheck(j.fit);
-      case "issues":return attention(j);
-      case "met":return j.target_met===true;
-      case "below":return j.target_met===false;
-      default:return j.state===filter;
-    }
-  }
-  return batchJobs().filter(j=>matches(j)&&
+  return batchJobs().filter(j=>(!filter||j.state===filter)&&
     [j.stem,j.title,j.client,j.hybrid?"Sol + Astra":j.model].join(" ").toLowerCase().includes(q));
 }
 function zipJobs() {
@@ -606,6 +592,11 @@ for(const dialog of [$("deleteDialog"),$("rerunDialog")]){
 function askDelete(j) {
   versionJob=j;
   $("deleteName").textContent=describe(j);
+  const notice=$("deleteActive");
+  notice.hidden=!["queued","running"].includes(j.state);
+  notice.textContent=j.processing==="batch"?
+    "Other jobs in this batch will continue. If this is the last pending job, Astra requests cancellation of any submitted batch. Submitted work may still be billed.":
+    "Astra removes queued work and stops local generation if it has started. Submitted work may still be billed.";
   dialogError("deleteError",null);
   $("deleteDialog").showModal();
 }
@@ -623,7 +614,7 @@ $("confirmDelete").onclick=()=>submitDialog($("deleteDialog"),"deleteError",asyn
   board.jobs=board.jobs.filter(j=>j.id!==key);
   renderBoard();
   await poll();
-  message("Resume deleted from the dashboard and local exports.");
+  message("Job and any saved exports deleted.");
 });
 
 for(const [dest,source] of [["rerunEffort","effort"],["rerunProcessing","processing"]]){
@@ -716,7 +707,7 @@ function jobCard(j) {
   const identity=el("div");
   identity.append(el("strong",j.title),el("small",j.client||"No client specified","clientName"));
   const status=el("div","","jobState");
-  const state={queued:"Queued",running:"Running",done:j.warning?"Check result":"Completed",
+  const state={queued:"Queued",running:"Running",done:"Completed",
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
   status.append(el("span",state,"pill "+(issue(j)?"issue":j.state)),el("span",j.phase,"phase"));
   if(j.state==="failed"&&j.phase?.includes("A generated field was empty, invalid or contained contact information.")){
@@ -756,7 +747,7 @@ function jobCard(j) {
       const data=await request("/queue/jobs/"+j.id);
       checks(data.result.fit,j);
     })));
-    actions.append(button("Rerun",()=>askRerun(j)),button("Delete",()=>askDelete(j),"danger"));
+    actions.append(button("Rerun",()=>askRerun(j)));
     if(j.formats.includes("docx")) actions.append(button("Word",()=>task(()=>getFile(j,"docx"))));
   }else if(j.state==="queued"||j.state==="running"){
     if(j.phase!=="Saving files"&&!j.cancelling) {
@@ -767,6 +758,7 @@ function jobCard(j) {
     actions.append(button("Rerun",()=>askRerun(j)));
     if(j.generated)actions.append(button("Retry same settings",()=>task(()=>action(j,"retry"))));
   }
+  actions.append(button("Delete",()=>askDelete(j),"danger"));
   const toggle=button(expanded.has(j.id)?"Less":"Details",()=>{
     if(expanded.has(j.id))expanded.delete(j.id);else expanded.add(j.id);
     renderBoard();
@@ -821,7 +813,7 @@ function renderBoard() {
   const finished=group.length-count("running")-count("queued");
   const active=board.jobs.filter(j=>["queued","running"].includes(j.state)).length;
   const metrics=[["Total",group.length,""],["Queued",count("queued"),"queued"],["Running",count("running"),"running"],
-    ["Completed",count("done"),"done"],["Needs attention",group.filter(attention).length,"issues"]];
+    ["Completed",count("done"),"done"],["Failed",count("failed"),"failed"]];
   if(!$("metrics").childElementCount){
     for(const [label,,filter] of metrics){
       const b=button("",()=>{$("stateFilter").value=filter;renderBoard();},"metric");

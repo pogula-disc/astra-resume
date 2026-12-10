@@ -141,6 +141,22 @@ class RemoteBatches:
         if gid in self.wakes:
             self.wakes[gid].set()
 
+    def detach(self, gid):
+        """Called inside the job deletion transaction. Never cancel a sibling's work."""
+        group = self.group(gid)
+        if not group or group["phase"] == "done":
+            return
+        remaining = self.members(gid)
+        if group["phase"] in ("new", "uploaded"):
+            # An uploaded input may still include the removed job. Rebuild before billing.
+            self.db.execute("UPDATE remote_groups SET phase=?, input_id=NULL WHERE id=?",
+                            ("new" if remaining else "done", gid))
+        elif not remaining:
+            # Keep the submission marker so an in-flight POST can be reconciled safely.
+            self.db.execute("UPDATE remote_groups SET cancel=1 WHERE id=?", (gid,))
+        if gid in self.wakes:
+            self.wakes[gid].set()
+
     async def close(self):
         tasks = list(self.tasks.values())
         for task in tasks:
@@ -189,7 +205,7 @@ class RemoteBatches:
     async def advance(self, client, gid):
         group = self.group(gid)
         members = self.members(gid)
-        if not members:
+        if not members and not (group["cancel"] and group["phase"] in ("submitting", "submitted")):
             self.set_phase(gid, "done")
             return
         if group["phase"] in ("new","uploaded"):
@@ -213,6 +229,9 @@ class RemoteBatches:
             response = await client.post("files", data={"purpose":"batch","expires_after[anchor]":"created_at",
                                                        "expires_after[seconds]":"172800"},
                                          files={"file":("requests.jsonl",data,"application/jsonl")})
+            if members.keys() != self.members(gid).keys():
+                # Deletion raced the upload. detach already woke this worker.
+                return
             response.raise_for_status()
             self.set_phase(gid, "uploaded", input_id=identifier(response.json()["id"]))
             group = self.group(gid)
@@ -258,6 +277,9 @@ class RemoteBatches:
             response.raise_for_status()
             remote = response.json()
         state = remote["status"]
+        if state in TERMINAL | {"cancelling"} and not self.members(gid):
+            self.set_phase(gid, "done")
+            return
         counts = remote.get("request_counts") or {}
         detail = f"{counts.get('completed',0)} completed · {counts.get('failed',0)} failed across this OpenAI batch"
         self.announce(gid, "OpenAI Batch · "+state.replace("_"," "), detail)
