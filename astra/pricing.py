@@ -31,9 +31,9 @@ def estimate(model, processing, usage):
     return round(cost * multiplier / 1_000_000, 10)
 
 
-def record(info, usage, *, tier=None):
+def record(info, usage, *, tier=None, model=None):
     info["tokens"] += usage.get("total_tokens") or 0
-    cost = estimate(info["model"], tier or info["processing"], usage)
+    cost = estimate(model or info["model"], tier or info["processing"], usage)
     if cost is None:
         return
     info["usd"] = round((info.get("usd") or 0) + cost, 10)
@@ -43,3 +43,4 @@ def record(info, usage, *, tier=None):
                         ("cached_tokens", details.get("cached_tokens") or 0),
                         ("cache_write_tokens", details.get("cache_write_tokens") or 0)):
         info[name] = info.get(name, 0) + value
+    return cost

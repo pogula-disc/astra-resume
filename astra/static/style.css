@@ -72,6 +72,9 @@ code,#timing,#resultTitle{overflow-wrap:anywhere}
 #priceBox{background:#edf5f1;padding:13px;border-radius:10px;margin:12px 0;font-size:14px}
 #priceBox strong{display:block;font-size:17px}
 #priceBox table{width:100%;text-align:left;font-size:13px;margin-top:10px}
+#priceBox details{overflow-x:auto}
+#comparison td{vertical-align:top;padding:4px 1px}
+#comparison td span{display:block;white-space:nowrap;font-variant-numeric:tabular-nums}
 #priceBox input{width:100%}
 #priceBox details{margin-top:10px;padding-bottom:0}
 #priceBox a,.viewer a{color:var(--green)}

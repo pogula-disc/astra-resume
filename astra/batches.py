@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Literal
 
-from pydantic import Field, PrivateAttr, field_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from .model import EFFORT, MODEL, Strict
 from .pricing import ModelName, Processing
@@ -19,8 +19,16 @@ class Generation(Strict):
     rounds: int = Field(default=3, ge=1, le=5)
     single: bool = True
     match: bool = False
+    hybrid: bool = False
     refine: bool = False  # Existing requests retain their original call limit.
     effort: Literal["low", "medium", "high", "xhigh"] = EFFORT
+
+    @model_validator(mode="after")
+    def validate_hybrid(self):
+        if self.hybrid and (not self.match or self.single or self.model != MODEL or self.effort != EFFORT
+                            or getattr(self, "processing", None) == "batch" or getattr(self, "calibration", False)):
+            raise ValueError("Sol + Astra needs real Job match, Astra Extra High and Standard or Fast processing.")
+        return self
 
 
 class Rerun(Generation):

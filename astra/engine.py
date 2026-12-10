@@ -1,8 +1,8 @@
 """Bounded rewrite loop. The model never supplies the final document or a score."""
 import re
-from . import matching
+from . import matching, planning
 from .layout import Layout, BULLET, protected
-from .model import TARGET, GRADE, WRITE, QUICK, SinglePass, Review, Revision, ServiceError, ask
+from .model import MODEL, EFFORT, TARGET, GRADE, WRITE, QUICK, SinglePass, Review, Revision, ServiceError, ask
 
 NUM = re.compile(r"(?<!\w)\d[\d,]*(?:\.\d+)?(?:%|[kKmMbB]\b|\+)?")
 CLOSURE = {"rewrite": "Closable by rewriting", "evidence": "Needs new evidence or implausible fabrication",
@@ -57,15 +57,20 @@ def terms(review, text):
     return [dict(**t.model_dump(), exact=literal(t.keyword, text)) for t in review.terms]
 
 
-def run(source, jd, selected, rounds=3, calibration=False, call=ask, *, single=False, match=False, refine=False):
+def run(source, jd, selected, rounds=3, calibration=False, call=None, *, single=False, match=False, refine=False,
+        hybrid=False, model=MODEL, effort=EFFORT):
     """Synchronous compatibility entry point for the sample, tests and JSON clients."""
-    steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine)
+    steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine, hybrid=hybrid)
     try:
         step = next(steps)
         while True:
             _, schema, instructions, data = step
             try:
-                answer = call(schema, instructions, data)
+                if call is None:
+                    selected_model, level = planning.route(schema, hybrid, model, effort)
+                    answer = ask(schema, instructions, data, model=selected_model, effort=level)
+                else:
+                    answer = call(schema, instructions, data)
             except ServiceError as exc:
                 step = steps.throw(exc)
             else:
@@ -126,9 +131,18 @@ def verify_fixes(layout, common, first, corrected, retained, best, fit):
     return review, updated, issues, answer.reason
 
 
-def match_result(source, layout, common, writing, refine):
+def match_result(source, layout, common, writing, refine, hybrid):
     jd = common["jd"]
-    revision = yield ("Tailoring the resume to the posting", Revision, matching.TAILOR, writing)
+    instructions = matching.TAILOR
+    if hybrid:
+        raw = yield ("Mapping requirements to client evidence", planning.Plan, planning.PLAN, common)
+        plan = planning.checked_plan(raw, jd, common["original"])
+        writing = dict(writing,
+                       plan=[item for item in plan["items"] if item["sources"] and item["targets"]],
+                       check_separately=[item["posting"] for item in plan["items"]
+                                         if item["support"] in ("missing", "confirm")])
+        instructions += planning.USE_PLAN
+    revision = yield ("Tailoring the resume to the posting", Revision, instructions, writing)
     blockers = []
     try:
         proposal = apply(layout, {}, revision, False, jd)
@@ -196,11 +210,14 @@ def match_result(source, layout, common, writing, refine):
             lines.append("Saved version · " + item["evidence"])
         if item["status"] != "shown":
             lines.append(item["next_step"])
+    if hybrid:
+        fit["plan"] = plan
+        lines.extend(["", "Initial Sol plan", planning.report(plan)])
     result["report"] = "\n".join(lines) + "\n\nInternal diagnostics\n" + result["report"]
     return result
 
 
-def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False):
+def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False, hybrid=False):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
@@ -209,12 +226,14 @@ def workflow(source, jd, selected, rounds, calibration, single, previous=None, *
     original = layout.for_model({})
     common = dict(mode="calibration" if calibration else "real", original=original, jd=jd)
     writing = dict(common, previous_draft=previous) if previous else common
+    if hybrid and not match:
+        raise ValueError("Sol + Astra requires Job match.")
     if refine and not match:
         raise ValueError("Automatic corrections require Job match.")
     if match:
         if single or calibration:
             raise ValueError("Job match requires Standard or Fast processing with real source evidence.")
-        return (yield from match_result(source, layout, common, writing, refine))
+        return (yield from match_result(source, layout, common, writing, refine, hybrid))
     if single:
         answer = yield ("Scoring, rewriting and checking your resume", SinglePass, QUICK, writing)
         return single_result(source, jd, layout, calibration, answer)

@@ -119,7 +119,7 @@ class Queue:
             raise ValueError("OpenAI Batch uses Quick mode. Select Standard or Fast for separate review rounds.")
         key = batch.request_id
         # Preserve request fingerprints from before these opt-in flags existed.
-        omit = {k for k in ("match", "refine", "tailor_overview") if not getattr(batch, k)}
+        omit = {k for k in ("match", "refine", "hybrid", "tailor_overview") if not getattr(batch, k)}
         payload = batch.model_dump_json(exclude=omit) + (previous["id"] if previous else "")
         digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
@@ -150,7 +150,7 @@ class Queue:
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, batch.calibration, used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
-                            effort=batch.effort, queued_at=now)
+                            effort=batch.effort, hybrid=batch.hybrid, queued_at=now)
                 if previous:
                     info.update(previous_id=previous["id"], previous_score=previous["score"])
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
@@ -281,7 +281,8 @@ class Queue:
         previous = json.loads(row["info"])
         common = json.loads(row["common"])
         info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
-                    processing=common.get("processing", "standard"), effort=common.get("effort"), queued_at=time.time())
+                    processing=common.get("processing", "standard"), effort=common.get("effort"),
+                    hybrid=common.get("hybrid", False), queued_at=time.time())
         for field in ("previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:
                 info[field] = previous[field]
@@ -333,9 +334,8 @@ class Queue:
         if kind == "call":
             if current:
                 current.setdefault("ended", now)
-            timings.append(dict(title=data["title"], started=now))
-            if data.get("effort"):
-                info["effort"] = data["effort"]
+            timings.append(dict(title=data["title"], started=now, model=data.get("model", info["model"]),
+                                effort=data.get("effort", info.get("effort"))))
             info.update(phase=data["title"], calls=data["number"], maximum=data["maximum"],
                         characters=0, detail="Sending request")
         elif kind == "section":
@@ -355,7 +355,9 @@ class Queue:
             if current:
                 current.update(ended=now, tier=tier, output=usage.get("output_tokens"),
                                reasoning=(usage.get("output_tokens_details") or {}).get("reasoning_tokens"))
-            pricing.record(info, usage, tier=tier)
+            cost = pricing.record(info, usage, tier=tier, model=current.get("model") if current else None)
+            if current:
+                current["usd"] = cost
             info.update(phase="Checking evidence and protected lines",
                         characters=data.get("characters", 0), detail="Response received")
         if kind != "receiving":

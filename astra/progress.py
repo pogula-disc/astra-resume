@@ -7,6 +7,7 @@ import time
 import httpx
 
 from .engine import workflow
+from .planning import route
 from .model import ServiceError, stream_ask
 
 HEARTBEAT = 3
@@ -15,8 +16,10 @@ CALL_TIMEOUT = 900
 
 async def execute(job, emit):
     steps = workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, job.single, job._previous,
-                     match=job.match, refine=job.refine)
+                     match=job.match, refine=job.refine, hybrid=job.hybrid)
     maximum = (3 if job.refine else 2) if job.match else (1 if job.single else 1 + 2 * job.rounds)
+    if job.hybrid:
+        maximum += 1
     options = {"fast": True} if job._fast else {}
     count = 0
     async with httpx.AsyncClient(timeout=httpx.Timeout(CALL_TIMEOUT, connect=15)) as client:
@@ -25,10 +28,13 @@ async def execute(job, emit):
             while True:
                 title, schema, instructions, data = step
                 count += 1
-                emit("call", number=count, maximum=maximum, title=title, effort=job.effort)
+                model, effort = route(schema, job.hybrid, job.model, job.effort)
+                if job.hybrid:
+                    title = ("Astra" if model == job.model else "Sol") + " · " + title
+                emit("call", number=count, maximum=maximum, title=title, effort=effort, model=model)
                 try:
                     answer = await asyncio.wait_for(
-                        stream_ask(client, schema, instructions, data, job.effort, emit, job.model, **options), CALL_TIMEOUT)
+                        stream_ask(client, schema, instructions, data, effort, emit, model, **options), CALL_TIMEOUT)
                 except asyncio.TimeoutError:
                     step = steps.throw(ServiceError("The 15-minute limit for this call was reached. Try Low reasoning."))
                 except ServiceError as exc:

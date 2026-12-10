@@ -3,7 +3,6 @@ import os
 import asyncio
 import json
 from contextlib import asynccontextmanager
-from functools import partial
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -22,7 +21,7 @@ from .queue import Queue, compress
 from .pricing import RATES
 from .engine import run
 from .layout import inspect
-from .model import Strict, ServiceError, MODEL, EFFORT, ask
+from .model import Strict, ServiceError, MODEL, EFFORT
 
 STATIC = Path(__file__).with_name("static")
 load_dotenv(STATIC.parents[1] / ".env")
@@ -126,7 +125,8 @@ def candidate_details(body: Source):
 @app.post("/run")
 def tailor(body: Job):
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
-               call=partial(ask, effort=body.effort, model=body.model), single=body.single, match=body.match, refine=body.refine)
+               effort=body.effort, model=body.model, single=body.single, match=body.match,
+               refine=body.refine, hybrid=body.hybrid)
 
 
 @app.post("/run/live")
@@ -137,8 +137,8 @@ async def live(body: Job):
 
 
 @app.get("/demo")
-def demo():
-    result = sample.demo(match=True)
+def demo(hybrid: bool = False):
+    result = sample.demo(match=True, hybrid=hybrid)
     return dict(**result, template=list(files.styled(result["resume"])))
 
 

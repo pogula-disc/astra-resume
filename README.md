@@ -22,6 +22,27 @@ Use **Job match · write, review and improve**, the default for Standard submiss
 
 Quote checks ignore case and whitespace and require the supplied resume block. They establish that text is present. A model can still overlook a requirement, misread a quote or miss an unsupported claim. A preferred skill does not count toward required coverage. A posting with no identified minimums never receives automatic full coverage.
 
+## Optional Sol + Astra workflow
+
+Choose **Generation settings → Workflow → Sol + Astra · plan, write and review** for new postings. For an existing resume choose **Rerun** and select the same workflow. Standard and paid Fast processing support this option. Both models must be available on your API project. The default stays Astra-only Job match.
+
+| Request | Model | Work |
+| --- | --- | --- |
+| 1 | GPT-6.2 Sol High | Identify minimums, core duties, preferences, keywords and screening conditions. Match them to source quotes and propose edits by client. |
+| 2 | GPT-6.2 Astra Extra High | Write the first draft from the original, the posting and supported suggestions. Only the professional summary, technical skills and client responsibilities are eligible. |
+| 3 | GPT-6.2 Sol High | Compare the original and draft in a fresh request without the planning suggestions. Score Machine, Recruiter and Engineering. Propose corrections if enabled. |
+| 4, only for a changed correction | GPT-6.2 Sol High | Check the corrected text against the same requirements and rescore it. Keep the earlier reviewed version if the correction fails checks or lowers any score. |
+
+Astra receives the plan as suggestions. Local checks filter untraceable posting excerpts, source quotes and disallowed targets. A client target needs evidence from that same block. Missing qualifications and screening conditions stay separate. These checks cannot establish whether a claim is true. Verify the final text.
+
+- **Check requirements → View Sol’s initial plan** shows the suggestions and citations alongside the independent findings. The text report includes the plan. The resume contains only the saved version.
+- **Details** shows each request’s model, reasoning effort, duration and estimated cost when available. A completed rerun involving Sol + Astra also links both versions while both are saved.
+- **View free Sol + Astra example** uses fictional local responses when this workflow is selected. It makes no API requests.
+
+At 4,000 uncached input and 3,000 output tokens per request, the Standard example is **$0.228–$0.266 per posting** or **$13.68–$15.96 for 60**. This includes one Astra call and two or three Sol calls. Actual token counts, cost and speed vary. Selecting paid Fast applies its rates to both models.
+
+For a meaningful comparison, use the same saved source and ten identical postings in separate new submissions for each workflow. A rerun can use hints from the earlier draft. Keep processing and correction settings equal. Compare elapsed time, cost, unsupported claims and coverage. Have the same reviewer assess both sets without seeing which workflow wrote them. Scores from different models can differ even for identical text.
+
 ## Start on macOS or Linux
 
 Use Python 3.11 or later. The tests were run on Python 3.12.
@@ -158,6 +179,7 @@ After generation, the dashboard estimates costs from returned usage, including r
 | --- | ---: | --- |
 | Quick + Low | 1 | Fastest option. The model rewrites and scores in one response with less reasoning. |
 | Quick + Extra High | 1 | Same workflow with more reasoning. Can still take several minutes. |
+| Sol + Astra | 3–4 | Sol plans and reviews, Astra writes, and Sol checks any changed correction. |
 | Job match (Standard default) | 2–3 | Write, review and propose fixes. Verify and rescore a changed draft before accepting it. |
 | Job match with automatic corrections off | 2 | Write once, compare both versions and check evidence for the posting. |
 | Aim for 99+ | Up to 3, 5, 7, 9 or 11 | Score the original, then alternate writing and independent review for 1–5 rounds. |
@@ -215,6 +237,8 @@ Normal mode instructs the writer to use only supplied facts. Checks reject unsup
 
 The profile endpoints require the local `X-Astra: 1` header. Use `POST /queue/profiles/draft` to store an imported source, `GET /queue/profiles` to list candidates and `GET /queue/profiles/{key}` to load one. The browser uses `POST /candidate` for correction previews. It confirms a profile with `POST /queue/profiles`, passing the reviewed text, revision and explicit confirmation. Updates also carry the profile ID and previous revision.
 
+For Sol + Astra, include `"hybrid":true, "match":true, "single":false, "model":"gpt-6.2-astra", "effort":"xhigh"`. Use `"refine":true` to enable corrections and `"tailor_overview":true` on saved profile generation and reruns to include summary and skills. The app selects Sol High for planning and review. The result includes `fit.plan` and the queue records the model used for each request under `timings`. Existing callers default to `hybrid=false`.
+
 Queue endpoints accept `processing` values `standard`, `fast` (paid) or `batch`. To request the dashboard defaults via the API, pass `"processing":"standard", "single":false, "match":true, "refine":true, "tailor_overview":true` on profile generation or rerun. Job match ignores rounds and requires real source evidence. Omitting `refine` preserves the two-request Job match behavior for existing clients and queued jobs. Quick and iterative workflows can also opt into summary and skills edits with `tailor_overview`. Saved jobs retain the actual selected blocks.
 
 For reuse, `POST /queue/profiles/{key}/generate` takes a revision, unique 32-character lowercase hexadecimal request ID, settings and 1–60 postings. The server checks the saved revision and confirmation, then copies the stored source and responsibility IDs into the batch. Reuse the request ID after a lost response. `POST /queue/profiles/{key}/delete` requires the current revision and explicit confirmation. The existing `POST /queue/confirmed` route also saves a reusable profile.
@@ -236,6 +260,7 @@ Tests run offline, including an end-to-end request with simulated OpenAI respons
 | [candidate.py](astra/candidate.py) | Local extraction, role grouping, confirmation checks and automatic targeting |
 | [layout.py](astra/layout.py) | Section detection, approved blocks, locked text assembly |
 | [model.py](astra/model.py) | Prompts, structured output contracts, API client |
+| [planning.py](astra/planning.py) | Sol and Astra routing, planning suggestions and source checks |
 | [matching.py](astra/matching.py) | Job criteria, evidence tracing and comparison checks |
 | [engine.py](astra/engine.py) | Validation, iteration, score calculation and report |
 | [queue.py](astra/queue.py) | Persistent scheduling, cancellation, recovery, file storage and ZIP exports |

@@ -2,6 +2,7 @@
 from pathlib import Path
 from .engine import run
 from .layout import inspect
+from .planning import Plan
 from .matching import Comparison, ReviewWithFixes, Verification
 from .model import Review, Revision, Term, Deduction
 
@@ -12,7 +13,7 @@ def example():
     return {k: (ROOT / f"{k}.txt").read_text() for k in ("resume", "job")}
 
 
-def demo(*, responsibilities_only=False, match=False):
+def demo(*, responsibilities_only=False, match=False, hybrid=False):
     data = example()
     ids = [r["id"] for r in inspect(data["resume"]) if r["selected"]]
     summary, skills, recent, _, older, _ = ids
@@ -23,6 +24,23 @@ def demo(*, responsibilities_only=False, match=False):
         "Reduced duplicate orders by 42% by making payment retries idempotent."])
 
     def fixture(schema, instructions, payload):
+        if schema is Plan:
+            return Plan(priorities=[
+                dict(kind="duty", need="Python APIs", posting_quote="Build Python APIs with FastAPI and PostgreSQL",
+                     keywords=["Python", "FastAPI", "PostgreSQL"], support="shown",
+                     sources=[dict(block=recent, quote="Built Python order APIs with FastAPI and PostgreSQL")],
+                     targets=[skills, recent], action="Group the supported API tools and lead with the order service."),
+                dict(kind="duty", need="Payment reliability", posting_quote="prevent duplicate orders",
+                     keywords=["duplicate orders"], support="shown",
+                     sources=[dict(block=recent, quote="reducing duplicate orders by 42%")],
+                     targets=[summary, recent], action="Highlight the 42% reduction and explain the retry mechanism."),
+                dict(kind="duty", need="SQL tuning", posting_quote="tune slow SQL queries",
+                     keywords=["SQL"], support="shown",
+                     sources=[dict(block=older, quote="Cut report runtime from 12 minutes to 3 minutes")],
+                     targets=[older], action="Connect PostgreSQL indexing to the measured runtime improvement."),
+                dict(kind="preferred", need="Kubernetes", posting_quote="Production experience with Kubernetes is preferred",
+                     keywords=["Kubernetes"], support="missing", sources=[], targets=[],
+                     action="Only add Kubernetes if the candidate can document actual production work.")])
         if schema is Revision:
             edits = [
                 summary_edit,
@@ -87,6 +105,7 @@ def demo(*, responsibilities_only=False, match=False):
                       explanation="Kubernetes remains unverified." if revised else "Payment reliability could be clearer.",
                       unsupported_new_claims=[])
 
-    result = run(data["resume"], data["job"], ids[2:] if responsibilities_only else ids, call=fixture, match=match, refine=improve)
+    result = run(data["resume"], data["job"], ids[2:] if responsibilities_only else ids, call=fixture,
+                 match=match, refine=improve, hybrid=hybrid)
     result["report"] = "OFFLINE EXAMPLE · Illustrative scores\n\n" + result["report"]
     return result
