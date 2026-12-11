@@ -193,6 +193,27 @@ $("csvFile").onchange = () => task(async()=>{
   if ($("csvFile").files.length) importJobs(await request("/queue/csv",$("csvFile").files[0]));
 });
 const reusable = () => Boolean(person?.confirmed && !editing);
+const manual=candidateForm();
+let manualMode=true;
+function changedCandidate(){
+  return manual.dirty()||$("resume").value!==(person?.manual?"":person?.source||"");
+}
+function entryMode(useManual){
+  manualMode=useManual;
+  $("manualMode").setAttribute("aria-pressed",String(useManual));
+  $("importMode").setAttribute("aria-pressed",String(!useManual));
+  $("manualForm").hidden=!useManual;
+  $("importForm").hidden=useManual;
+  profile=null;
+  $("confirm").checked=false;
+}
+for(const id of ["manualMode","importMode"]){
+  $(id).onclick=()=>{
+    message("");
+    entryMode(id==="manualMode");
+    drawPerson();
+  };
+}
 function personLabel(p, list) {
   const duplicate=list.some(other=>other.id!==p.id&&other.name===p.name);
   const suffix=duplicate?" · "+new Date(p.used*1000).toLocaleDateString()+" · "+p.id.slice(0,6):"";
@@ -212,6 +233,7 @@ $("useProfile").onchange=drawPerson;
 function scopeText(){return "Only fixed details carry over. Astra writes all new responsibilities.";}
 function drawPerson() {
   const ready=reusable()||standalone();
+  $("startCandidate").hidden=!standalone();
   $("profilePanel").hidden=standalone();
   $("profilePanel").closest(".setup").classList.toggle("postingOnly",standalone());
   fillPeople($("person"),people,"New candidate",person?.id);
@@ -219,18 +241,20 @@ function drawPerson() {
   $("sourceForm").hidden=ready;
   $("cancelEdit").hidden=!editing;
   $("editPerson").hidden=!ready;
+  $("editPerson").textContent=person?.manual?"Edit candidate":"Edit or replace source";
   $("inspect").hidden=ready;
   $("goSettings").hidden=!ready;
   $("savedDetails").open=false;
   $("savedPreview").replaceChildren();
   $("personName").textContent=person?.name||(person?"Unnamed candidate":"");
-  $("personSummary").textContent=person?[person.email.join(" · "),person.roles.length+" detected roles"].filter(Boolean).join("\n"):"";
+  $("personSummary").textContent=person?[person.email.join(" · "),person.roles.length+(person.roles.length===1?" role":" roles")].filter(Boolean).join("\n"):"";
   if(person){
     $("profileState").textContent=editing?"EDITING SAVED PROFILE":ready?"CONFIRMED · READY TO REUSE":"SAVED SOURCE · CONFIRM ONCE";
     renderResume($("savedPreview"),person.template);
   }
-  $("profileStorage").textContent=ready?"Only fixed details are reused. The source narrative is excluded.":
-    "New uploads are saved locally right away. Pasted resumes are saved when you review them. No job description or API key is needed.";
+  $("profileStorage").textContent=ready?"Only fixed details are reused.":
+    manualMode?"Review and save locally. No resume, job description or API key is needed.":
+    "New uploads are saved locally right away. Pasted resumes are saved when you review them.";
   $("reviewOnly").textContent=editing?"Review profile changes":"Review and save profile";
   (ready?$("savedOptions"):$("reviewLayout")).append($("options"));
   $("approval").hidden=ready;
@@ -247,7 +271,9 @@ function setPerson(data) {
   clearTimeout(detectTimer);
   person=data;editing=false;profileOnly=false;profile=null;
   $("confirm").checked=false;
-  $("resume").value=data?.source||"";
+  manual.reset(data?.manual);
+  entryMode(!data||Boolean(data.manual));
+  $("resume").value=data?.manual?"":data?.source||"";
   $("corrections").value="";
   $("facts").replaceChildren();
   $("sourcePreview").replaceChildren();
@@ -256,7 +282,7 @@ function setPerson(data) {
 }
 async function choosePerson(id,ask=true) {
   $("person").value=person?.id||"";
-  if(ask&&$("resume").value!==(person?.source||"")&&!confirm("Discard unsaved source changes and switch candidates? Your job descriptions will stay in the form."))return;
+  if(ask&&changedCandidate()&&!confirm("Discard unsaved candidate changes? Your job descriptions will stay in the form."))return;
   const data=id?await request("/queue/profiles/"+id):null;
   setPerson(data);
 }
@@ -265,11 +291,17 @@ async function refreshPeople(){
   fillPeople($("person"),people,"New candidate",person?.id);
 }
 $("person").onchange=()=>task(()=>choosePerson($("person").value));
-$("newPerson").onclick=()=>task(()=>choosePerson(""));
+$("startCandidate").onclick=$("newPerson").onclick=()=>task(async()=>{
+  initial=false;
+  $("useProfile").checked=true;
+  await choosePerson("");
+  drawPerson();
+});
 $("editPerson").onclick=()=>{
   editing=true;profile=null;
   $("detected").textContent="Edit the text or upload an updated resume for this candidate. To add another person, choose New candidate.";
-  drawPerson();$("resume").focus();
+  drawPerson();
+  (manualMode?$("manualForm").elements.namedItem("name"):$("resume")).focus();
 };
 $("cancelEdit").onclick=()=>setPerson(person);
 $("removePerson").onclick=()=>task(async()=>{
@@ -282,6 +314,7 @@ $("removePerson").onclick=()=>task(async()=>{
 });
 $("goSettings").onclick=()=>$("options").scrollIntoView({block:"start"});
 async function storeDraft(source) {
+  if(manual.dirty()&&!confirm("Replace the unsaved manual details with this resume?"))return null;
   const data=await request("/queue/profiles/draft",{resume:source});
   await refreshPeople();
   setPerson(data);
@@ -289,18 +322,23 @@ async function storeDraft(source) {
 }
 async function reviewSource(only) {
   const source=$("resume").value;
-  const data=person?await request("/candidate",{resume:source}):await storeDraft(source);
-  if(reusable())return;
+  const data=manualMode?await request("/candidate/manual",manual.read()):
+    person?await request("/candidate",{resume:source}):await storeDraft(source);
+  if(!data||reusable())return;
   profileOnly=only;
   drawPerson();present(data);screen("scope");
 }
-$("reviewOnly").onclick=()=>task(()=>reviewSource(true));
+$("reviewOnly").onclick=()=>{
+  if(!manualMode||manual.validate())return task(()=>reviewSource(true));
+};
 async function savePerson(){
   count();
   if($("saveOnly").disabled)throw new Error("Review and confirm the current candidate details first.");
-  const body={resume:profile.source,revision:profile.revision,confirmed:true};
-  if(person)Object.assign(body,{profile_id:person.id,previous_revision:person.revision});
-  const {id}=await request("/queue/profiles",body);
+  const body={revision:profile.revision,confirmed:true};
+  if(profile.manual)body.manual=profile.manual;
+  else body.resume=profile.source;
+  if(person&&(editing||!profile.manual))Object.assign(body,{profile_id:person.id,previous_revision:person.revision});
+  const {id}=await request(profile.manual?"/queue/profiles/manual":"/queue/profiles",body);
   const data={...profile,id,confirmed:true};
   people=[{id,name:data.name,confirmed:true,used:Date.now()/1000},...people.filter(p=>p.id!==id)];
   setPerson(data);
@@ -317,7 +355,7 @@ function count() {
     $("run").disabled=false;
     return;
   }
-  const dirty=$("corrections").value!==$("resume").value;
+  const dirty=!manualMode&&$("corrections").value!==$("resume").value;
   const problem=dirty?"Select Update details to review your corrections.":
     !profile?.name?"Add the candidate’s name on its own line at the top of the source.":
     !profile.roles.length?"Add an Experience heading, clients and dates.":"";
@@ -327,32 +365,41 @@ function count() {
 }
 function fact(list, label, value) {
   const text=Array.isArray(value)?value.join("\n"):value;
-  list.append(el("dt",label),el("dd",text||"Not detected",text?"":"missing"));
+  list.append(el("dt",label),el("dd",text||(profile?.manual?"Not provided":"Not detected"),text?"":"missing"));
 }
 function present(data) {
-  $("resume").value=data.source;
+  if(!data.manual)$("resume").value=data.source;
   profile=data;
   $("confirm").checked=false;
-  $("corrections").value=$("resume").value;
+  $("correct").hidden=Boolean(data.manual);
+  $("back").textContent=data.manual?"Edit details":"Back to jobs";
+  $("corrections").value=data.manual?"":$("resume").value;
   const facts=$("facts"), contact=el("dl","","facts");
   fact(contact,"Name",data.name);
-  if(data.header.length)fact(contact,"Other header details",data.header);
+  if(data.manual){
+    fact(contact,"Location",data.manual.location);
+    if(data.manual.website)fact(contact,"Website",data.manual.website);
+  }else if(data.header.length)fact(contact,"Other header details",data.header);
   fact(contact,"Email",data.email);
   fact(contact,"Phone",data.phone);
   fact(contact,"LinkedIn",data.linkedin);
+  if(data.manual?.profile)fact(contact,"Profile",data.manual.profile);
   facts.replaceChildren(contact,el("h2","Education and dates"),
-    el("p",data.education.join("\n")||"Not detected","education"),
+    el("p",data.education.join("\n")||(data.manual?"Not provided":"Not detected"),"education"),
     el("h2","Work experience"));
   for(const [i,role] of data.roles.entries()){
     const card=el("section","","roleCard"), fields=el("dl","","facts");
     card.append(el("small","ROLE "+(i+1),"eyebrow"));
     fact(fields,"Client or employer",role.client);
-    fact(fields,"Title","Generated for the test");
+    fact(fields,"Title",data.manual?.roles[i].title||"Astra will choose");
     fact(fields,"Dates",role.dates);
     card.append(fields);
     facts.append(card);
   }
-  facts.append(el("p","Check each client, date range and education entry above. Correct the source if needed.","muted"));
+  facts.append(el("p","Check each client, date range and education entry before saving.","muted"));
+  if(data.manual?.roles.some(role=>role.title)){
+    facts.append(el("p","Your job titles are added locally. The model scores its suggested titles.","muted"));
+  }
   renderResume($("sourcePreview"),data.template);
   $("correct").open=!data.name||!data.roles.length;
   count();settings();
@@ -375,11 +422,14 @@ function validateJobs(){
     }
   }
 }
-$("inspect").onclick=()=>task(async()=>{
-  const empty=postings().every(p=>!p.job&&!p.title&&!p.client);
-  if(!empty)validateJobs();
-  await reviewSource(empty);
-});
+$("inspect").onclick=()=>{
+  if(manualMode&&!manual.validate())return;
+  return task(async()=>{
+    const empty=postings().every(p=>!p.job&&!p.title&&!p.client);
+    if(!empty)validateJobs();
+    await reviewSource(empty);
+  });
+};
 $("confirm").onchange=count;
 const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
 const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
@@ -448,7 +498,7 @@ $("new").onclick=$("addBatch").onclick=()=>task(async()=>{
   const filtered=people.find(p=>p.id===personChoice);
   if(standalone())drawPerson();
   else if(filtered&&filtered.id!==person?.id)await choosePerson(filtered.id);
-  else if(!person&&!$("resume").value&&people.length)await choosePerson(people[0].id,false);
+  else if(!person&&!changedCandidate()&&people.length)await choosePerson(people[0].id,false);
   else if(reusable()&&people.some(p=>p.id===person.id))await choosePerson(person.id,false);
   else if(reusable())setPerson(null);
   screen("inputs");
@@ -505,16 +555,21 @@ async function action(j,verb) {
 }
 async function reuse(j){
   const data=await request("/queue/jobs/"+j.id);
-  if (($("resume").value||postings().some(p=>p.job||p.title||p.client)) &&
-      !confirm("Replace the current input form with this saved source resume?")) return;
+  if ((changedCandidate()||postings().some(p=>p.job||p.title||p.client)) &&
+      !confirm("Replace the current input form with this job’s saved details?")) return;
   await refreshPeople();
   const linked=people.some(p=>p.id===j.profile_id)?await request("/queue/profiles/"+j.profile_id):null;
   $("useProfile").checked=true;
   if(linked&&linked.source===data.common.resume)setPerson(linked);
   else{
     setPerson(null);
-    $("resume").value=data.common.resume;
-    $("resume").oninput();
+    if(data.common.manual)manual.reset(data.common.manual);
+    else{
+      entryMode(false);
+      $("resume").value=data.common.resume;
+      $("resume").oninput();
+    }
+    drawPerson();
   }
   $("postings").replaceChildren();addCard();
   $("processing").value="standard";$("effort").value="low";
@@ -878,7 +933,7 @@ async function poll(){
       initial=false;
       people=board.profiles;
       fillPeople($("person"),people,"New candidate",person?.id);
-      if(!$("resume").value&&!postings().some(p=>p.job||p.title||p.client)){
+      if(!changedCandidate()&&!postings().some(p=>p.job||p.title||p.client)){
         if(board.jobs.length)screen("board");
         else if(!standalone()&&people.length)await task(()=>choosePerson(people[0].id,false));
       }

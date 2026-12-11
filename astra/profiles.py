@@ -9,17 +9,25 @@ from pydantic import Field
 from . import candidate
 from .batches import Batch, JobList
 from .model import Strict
+from .manual import ManualProfile
 
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Identifier = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
 
-class Save(Strict):
-    resume: str = Field(min_length=1, max_length=80000)
+class Approval(Strict):
     revision: Revision
     confirmed: Literal[True]
     profile_id: Identifier | None = None
     previous_revision: Revision | None = None
+
+
+class Save(Approval):
+    resume: str = Field(min_length=1, max_length=80000)
+
+
+class SaveManual(Approval):
+    manual: ManualProfile
 
 
 class Generate(JobList):
@@ -55,6 +63,8 @@ class Profiles:
         with self.db:
             for row in self.db.execute("SELECT * FROM profiles WHERE details LIKE '%(%'").fetchall():
                 old = json.loads(row["details"])
+                if "manual" in old:
+                    continue
                 facts, selected = candidate.extract(row["source"])
                 if old == facts or self.by_revision(facts["revision"]):
                     continue
@@ -130,7 +140,14 @@ class Profiles:
         return key
 
     def save(self, body):
-        facts, selected = candidate.verified(body.resume, body.revision, metadata_only=True)
+        if isinstance(body, SaveManual):
+            facts, selected = body.manual.details(), []
+            if facts["revision"] != body.revision:
+                raise ValueError("The candidate details changed. Review them again before saving.")
+            source = body.manual.source()
+        else:
+            facts, selected = candidate.verified(body.resume, body.revision, metadata_only=True)
+            source = body.resume
         existing = self.by_revision(body.revision)
         if body.profile_id:
             if not body.previous_revision:
@@ -140,20 +157,24 @@ class Profiles:
             if current["revision"] != body.revision:
                 self.row(key, body.previous_revision)
             if existing and existing["id"] != key:
-                raise ValueError("This exact resume already belongs to another profile. Select it from Saved candidates.")
+                raise ValueError("These details already belong to another profile. Select it from Saved candidates.")
         else:
             # Identical content is safe to reuse. Names alone never authorize an overwrite.
             key = existing["id"] if existing else uuid4().hex
         with self.db:
-            self.write(key, facts["name"], body.resume, facts, selected, True, time.time())
+            self.write(key, facts["name"], source, facts, selected, True, time.time())
         return key
 
     def batch(self, key, body):
         row = self.row(key, body.revision)
         if not row["confirmed"]:
             raise ValueError("Review and confirm this imported source once before generating resumes.")
-        return Batch(**body.model_dump(exclude={"revision"}), candidate=row["name"],
-                     resume=row["source"], selected=json.loads(row["selected"]))
+        batch = Batch(**body.model_dump(exclude={"revision"}), candidate=row["name"],
+                      resume=row["source"], selected=json.loads(row["selected"]))
+        manual = json.loads(row["details"]).get("manual")
+        if manual:
+            batch._manual = ManualProfile.model_validate(manual)
+        return batch
 
     def link(self, batch, key, *, touch=True):
         # Called inside the submission transaction.

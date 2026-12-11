@@ -18,6 +18,7 @@ from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
 from .layout import Layout, PRIVATE, inspect
 from .model import AXES, MODEL, TARGET, ServiceError
+from .manual import ManualProfile
 
 PDF_LOCK = threading.Lock()
 ACTIVE = ("queued", "running")
@@ -139,6 +140,8 @@ class Queue:
         flags = ("match", "refine", "hybrid", "simulation", "tailor_overview", "fictional", "keep_details", "improve")
         omit = {k for k in flags if not getattr(batch, k)}
         payload = batch.model_dump_json(exclude=omit) + (previous["id"] if previous else "")
+        if batch._manual:
+            payload += batch._manual.model_dump_json()
         digest = hashlib.sha256(payload.encode()).hexdigest()
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
         if existing:
@@ -146,6 +149,8 @@ class Queue:
                 raise ValueError("This submission ID already belongs to another batch.")
             return key
         common = batch.model_dump(exclude={"postings", "request_id", "tailor_overview"})
+        if batch._manual:
+            common["manual"] = batch._manual.model_dump()
         if batch.simulation or batch.fictional:
             common["calibration"] = True
         if batch.tailor_overview or batch.simulation:
@@ -155,7 +160,7 @@ class Queue:
             Layout(batch.resume, common["selected"])
         elif batch.keep_details:
             from .fictional import fixed_details
-            fixed_details(batch.resume)
+            fixed_details(batch.generation_source)
         if previous:
             common["previous"] = previous
         now = time.time()
@@ -257,6 +262,8 @@ class Queue:
             batch = Batch(**settings.model_dump(), resume=common["resume"] if settings.keep_details else NAME,
                           candidate=common["candidate"] if settings.keep_details else NAME, selected=[],
                           postings=[Posting(title=row["title"], client=row["client"], job=row["description"])])
+            if settings.keep_details and common.get("manual"):
+                batch._manual = ManualProfile.model_validate(common["manual"])
             return self.submit(batch, previous=dict(id=key, score=json.loads(row["info"]).get("score"), writing={}),
                                profile_id=row["profile_id"] if settings.keep_details else None)
         if row["state"] != "done" or not row["result"]:
@@ -438,7 +445,10 @@ class Queue:
         common.pop("candidate")
         processing = common.pop("processing", "standard")
         previous = common.pop("previous", None)
+        manual = common.pop("manual", None)
         job = Job(job=row["description"], **common)
+        if manual:
+            job._manual = ManualProfile.model_validate(manual)
         job._fast = processing == "fast"
         if previous:
             job._previous = previous["writing"]

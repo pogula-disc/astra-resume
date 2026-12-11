@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/app.js"></script>
+<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/manual.js"></script><script defer src="/assets/app.js"></script>
 </head>
 <body>
 <header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Low</span></div></header>
@@ -39,7 +39,10 @@
 <div class="eyebrow">01 / NEW BATCH</div>
 <h1>Generate a resume</h1>
 <p class="intro">Paste up to 60 job descriptions. Astra writes each resume from scratch and estimates three scores. The target is 100 on all three.</p>
+<div class="tools profileChoice">
 <label class="check"><input type="checkbox" id="useProfile"> Keep fixed details from a candidate profile</label>
+<button id="startCandidate">+ New candidate</button>
+</div>
 <div class="grid setup">
 <div class="candidateColumn">
 <article id="profilePanel" hidden>
@@ -48,17 +51,68 @@
 <div id="savedCard" hidden>
 <p class="eyebrow" id="profileState"></p>
 <h3 id="personName"></h3><p id="personSummary"></p>
-<details id="savedDetails"><summary>View saved source resume</summary><div id="savedPreview"></div></details>
+<details id="savedDetails"><summary>View saved details</summary><div id="savedPreview"></div></details>
 <div class="tools"><button id="editPerson">Edit or replace source</button><button id="removePerson" class="danger">Delete profile</button></div>
 </div>
 <div id="sourceForm">
-<div class="bar"><h2><label for="resume">Fixed details</label></h2><button id="uploadResume">Upload file</button></div>
-<textarea id="resume" maxlength="80000" placeholder="Enter a name, contact details, clients, dates and education. Existing responsibilities are unnecessary."></textarea>
-<small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
-<p id="detected" role="status" class="muted">Your contact, education and work details will be extracted on this computer.</p>
-<div class="tools"><button id="reviewOnly">Review and save profile</button><button id="cancelEdit" hidden>Cancel edit</button></div>
+<div class="entryModes" role="group" aria-label="Candidate entry method">
+<button id="manualMode" aria-pressed="true">Enter manually</button>
+<button id="importMode" aria-pressed="false">Import resume</button>
 </div>
-<small id="profileStorage">New uploads are saved locally right away. Pasted resumes are saved when you review them. No job description or API key is needed.</small>
+<form id="manualForm" autocomplete="off">
+<div class="bar"><h3>Contact information</h3><small>* Required</small></div>
+<div id="contactFields" class="candidateFields">
+<label class="field wide">Full name *<input name="name" required maxlength="160" placeholder="First and last name"></label>
+<label class="field">Email<input name="email" type="email" maxlength="160" placeholder="name@example.com"></label>
+<label class="field">Phone<input name="phone" type="tel" maxlength="160" placeholder="+1 (555) 010-1234"></label>
+<label class="field wide">Location<input name="location" maxlength="160" placeholder="City, state or country"></label>
+<label class="field">LinkedIn<input name="linkedin" maxlength="500" placeholder="linkedin.com/in/…" inputmode="url"></label>
+<label class="field">Portfolio or website<input name="website" maxlength="500" placeholder="github.com/…" inputmode="url"></label>
+<label class="field wide">Profile <span class="muted">· optional</span><textarea name="profile" rows="2" maxlength="3000" placeholder="Separate profile text to keep unchanged"></textarea></label>
+</div>
+<div class="bar candidateSection"><h3>Work experience</h3><button type="button" id="addRole">+ Add role</button></div>
+<small>List the most recent role first. Astra writes the responsibilities.</small>
+<div id="manualRoles"></div>
+<div class="bar candidateSection"><h3>Education</h3><button type="button" id="addEducation">+ Add education</button></div>
+<div id="manualEducation"></div>
+</form>
+<template id="roleEntry">
+<fieldset class="candidateEntry">
+<legend></legend>
+<div class="candidateFields">
+<label class="field wide">Client or employer *<input name="client" required maxlength="160" placeholder="Company name"></label>
+<label class="field wide">Client location<input name="location" maxlength="160" placeholder="Seattle, WA"></label>
+<label class="field wide">Job title<input name="title" maxlength="160" placeholder="Leave blank for Astra to choose"></label>
+<label class="field">Start date<input name="start" maxlength="40" placeholder="Jan 2024"></label>
+<label class="field">End date<input name="end" maxlength="40" placeholder="Dec 2025"></label>
+</div>
+<div class="bar entryFooter"><label class="check"><input type="checkbox" name="current"> Current role</label>
+<button type="button" class="removeEntry">Remove role</button></div>
+</fieldset>
+</template>
+<template id="educationEntry">
+<fieldset class="candidateEntry">
+<legend></legend>
+<div class="candidateFields">
+<label class="field wide">School or university<input name="school" maxlength="160"></label>
+<label class="field">Degree<input name="degree" maxlength="160" placeholder="Bachelor of Science"></label>
+<label class="field">Field of study<input name="field" maxlength="160" placeholder="Computer Science"></label>
+<label class="field wide">School location<input name="location" maxlength="160"></label>
+<label class="field">Start date<input name="start" maxlength="40" placeholder="Aug 2016"></label>
+<label class="field">End or graduation date<input name="end" maxlength="40" placeholder="May 2020"></label>
+</div>
+<div class="bar entryFooter"><button type="button" class="removeEntry">Remove education</button></div>
+</fieldset>
+</template>
+<div id="importForm" hidden>
+<div class="bar"><h3><label for="resume">Source resume</label></h3><button id="uploadResume">Upload file</button></div>
+<textarea id="resume" maxlength="80000" placeholder="Paste a resume or upload a file to extract candidate details."></textarea>
+<small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
+<p id="detected" role="status" class="muted">Upload or paste a source resume.</p>
+</div>
+<div class="tools candidateActions"><button class="primary" id="reviewOnly">Review and save profile</button><button id="cancelEdit" hidden>Cancel edit</button></div>
+</div>
+<small id="profileStorage"></small>
 </article>
 <div id="savedOptions"></div>
 </div>
@@ -73,11 +127,11 @@
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted"></p>
-<details><summary>What does Astra use?</summary><p>By default only the posting and target title are sent. The default name is Alex Morgan. Select a profile to use your own contact details. With fixed details enabled, Astra also receives extracted clients, dates and education. Contact and separate Profile text are inserted locally. The original summary, skills, duties, projects and scores are excluded. Check extracted fields before saving.</p></details>
+<details><summary>What does Astra use?</summary><p>By default only the posting and target title are sent. The default name is Alex Morgan. Select a profile to use your own contact details. With fixed details enabled, Astra also receives client names, client locations, dates and education. Contact details, the separate Profile section and manually entered titles are inserted locally. The original summary, skills, duties, projects and scores are excluded. Check the details before saving.</p></details>
 </section>
 <section id="scope" hidden>
 <div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
-<p class="intro">Confirm the details to keep. Astra generates the summary, skills, engineering titles and responsibilities for each posting.</p>
+<p class="intro">Confirm the details to keep. Astra generates the summary, skills and responsibilities. Manually entered job titles stay fixed.</p>
 <div class="review" id="reviewLayout">
 <article>
 <div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
@@ -87,7 +141,7 @@
 <button id="refresh" type="button">Update details</button>
 </details>
 <div id="facts"></div>
-<details id="templateDetails"><summary>Preview the template with the original text</summary><div id="sourcePreview"></div></details>
+<details id="templateDetails"><summary>Preview candidate details</summary><div id="sourcePreview"></div></details>
 </article>
 <article class="options" id="options"><div id="generation"><h2>Generation settings</h2><p id="counts"></p><p id="batchSummary"></p>
 <label for="processing">OpenAI processing</label>
@@ -105,7 +159,7 @@
 <p id="illustration"></p><small>Illustrative token usage at the selected rates. Actual charges vary.</small>
 </details></div>
 <div id="approval"><p id="saveNotice"></p>
-<label class="check approval"><input type="checkbox" id="confirm"> I confirm the candidate’s details and want to save this source for future resumes.</label></div>
+<label class="check approval"><input type="checkbox" id="confirm"> I confirm these details and want to save this candidate for future resumes.</label></div>
 <p id="approvalHint" role="status" class="muted"></p>
 <button class="primary" id="saveOnly" hidden disabled>Save candidate profile</button>
 <button class="primary" id="run" disabled>Queue batch →</button>

@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import candidate, display, files, profiles, fictional, progress
 from .batches import Batch, Controls, Job, JobList, Rerun, parse_csv
 from .queue import Queue, compress
+from .manual import ManualProfile
 from .pricing import RATES
 from .engine import run
 from .layout import inspect
@@ -69,6 +70,12 @@ async def local_only(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
+    if request.url.path in ("/candidate/manual", "/queue/profiles/manual"):
+        error = exc.errors()[0]
+        if error["type"] == "value_error":
+            return JSONResponse({"error": error["msg"].removeprefix("Value error, ")}, 422)
+        field = " ".join(str(k+1) if isinstance(k, int) else k for k in error["loc"][1:])
+        return JSONResponse({"error": f"Check {field.replace('_', ' ')}. {error['msg']}"}, 422)
     return JSONResponse({"error": "Check the input fields, lengths and selected lines."}, 422)
 
 
@@ -121,6 +128,12 @@ def candidate_details(body: Source):
     source = candidate.prepare(body.resume)
     profile, _ = candidate.extract(source)
     return dict(**profile, source=source, overview=overview(source), template=list(files.styled(source)))
+
+
+@app.post("/candidate/manual")
+def manual_details(body: ManualProfile):
+    source = body.source()
+    return dict(**body.details(), source=source, template=list(files.styled(source)))
 
 
 class DirectTest(Job):
@@ -231,6 +244,11 @@ async def draft_profile(body: Source):
 
 @app.post("/queue/profiles")
 async def save_profile(body: profiles.Save):
+    return {"id": app.state.queue.profiles.save(body)}
+
+
+@app.post("/queue/profiles/manual")
+async def save_manual(body: profiles.SaveManual):
     return {"id": app.state.queue.profiles.save(body)}
 
 

@@ -161,3 +161,27 @@ dialog .actions{margin-bottom:0}
 .stageTimes div{margin-top:8px}
 .stageTimes small{display:block}
 @media(min-width:781px){.postingOnly .candidateColumn{order:2}}
+
+/* Candidate entry */
+.profileChoice{margin-bottom:12px;gap:16px}
+.entryModes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#edf3f1;border-radius:11px;margin:8px 0 16px}
+.entryModes button{padding:10px 5px;background:transparent;border:1px solid transparent;color:var(--dim)}
+.entryModes button[aria-pressed=true]{background:white;border-color:#ccddd7;color:#075d51;box-shadow:0 2px 5px #152c3510}
+#sourceForm h3{margin:4px 0;color:#143b39;letter-spacing:-.25px;font-size:17px}
+.candidateFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:10px}
+.candidateFields .wide{grid-column:1/-1}
+.candidateFields .field{margin:0;font-size:13px}
+.candidateFields input:not([type=checkbox]),.candidateFields textarea{width:100%;margin:5px 0 0;padding:10px 11px;font:400 14px/1.4 system-ui;background:white}
+.candidateFields textarea{min-height:64px}
+.candidateFields input:focus-visible{outline:3px solid #3189b3;outline-offset:1px}
+.candidateFields input:disabled{background:#edf3f1;color:var(--dim)}
+.candidateSection{margin:22px 0 4px;padding-top:16px;border-top:1px solid var(--line)}
+.candidateSection button{font-size:13px;padding:8px 11px}
+.candidateEntry{min-width:0;margin:12px 0 0;border:1px solid var(--line);border-radius:12px;padding:4px 14px 12px;background:#f8fbfa}
+.candidateEntry legend{font-size:12px;font-weight:700;color:var(--green);padding:0 6px}
+.entryFooter{margin-top:10px;font-size:14px}
+.entryFooter .check{margin:0}
+.removeEntry{margin-left:auto;background:transparent;border:0;color:#943b30;padding:5px;font-size:13px}
+.removeEntry:hover{background:#f9ece8}
+.candidateActions{margin-top:18px}
+@media(max-width:520px){.candidateFields{grid-template-columns:minmax(0,1fr)}.profileChoice{gap:4px}.candidateFields input:not([type=checkbox]),.candidateFields textarea{font-size:16px}}

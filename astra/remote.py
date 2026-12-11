@@ -34,7 +34,7 @@ def identifier(value):
 def steps_for(job):
     if not job.single:
         raise ValueError("Batch processing requires Quick mode.")
-    return workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, True, job._previous,
+    return workflow(job.generation_source, job.job, job.selected, job.rounds, job.calibration, True, job._previous,
                     fictional=job.fictional, keep_details=job.keep_details)
 
 

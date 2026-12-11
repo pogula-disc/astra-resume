@@ -23,9 +23,9 @@ Extra High remains available in the reasoning selector. It can take longer. At t
 
 ## What gets generated
 
-By default the model receives the posting and target title. The app uses Alex Morgan and a sample email. Astra generates the employers, dates, education, projects, technical skills, professional summary and responsibilities. Engineering titles are restricted to Software Engineer and Senior Software Engineer. The hiring client field names the export. It does not create a past job.
+By default the model receives the posting and target title. The app uses Alex Morgan and a sample email. Astra generates the employers, dates, education, projects, technical skills, professional summary and responsibilities. Astra chooses Software Engineer or Senior Software Engineer for generated job titles. The hiring client field names the export. It does not create a past job.
 
-To keep specific candidate details, enable **Keep fixed details from a candidate profile** and choose a confirmed profile or enter a name, contact details, clients, dates and education. Use clear section headings and one client per role. Old responsibilities are unnecessary. Verify the extracted fields, especially when importing PDFs. The app sends extracted client labels, dates and education with the posting. It inserts detected contact details and the separate Profile section locally. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs. The optional second request can use only the current draft and feedback in addition to the initial inputs.
+Select **+ New candidate** to enter details manually. To reuse a candidate, enable **Keep fixed details from a candidate profile** and select a confirmed profile. The app sends client names, client locations, employment dates and education with the posting. It inserts contact details, separate Profile text and any manually supplied titles locally. The model scores the titles it proposes. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs.
 
 **Rerun** starts fresh from the posting. Check the fixed details switch if needed. Older results remain available. Pending jobs from retired workflows are marked interrupted on upgrade to avoid sending old resume content. Use **Rerun** to replace them. Already submitted remote batches can still return their original results.
 
@@ -81,9 +81,19 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ## Optional saved details
 
+### Add a candidate
+
+1. Select **+ New candidate** on **New batch**. **Enter manually** opens by default. Enter a full name and at least one client or employer. The other fields are optional.
+2. Fill in email, phone, location, LinkedIn, website and any separate Profile text to keep.
+3. List work experience in the order you want it displayed. Use **+ Add role** for each additional client. Enter the client location separately and choose **Current role** for an end date of Present. Enter an exact job title to keep it or leave it blank for Astra to choose.
+4. Add school, degree, field of study, location and dates. Use **+ Add education** for additional entries.
+5. Choose **Review and save profile**, check the details, confirm and select **Save candidate profile**. This works locally without a job description, resume or API key.
+
+**Import resume** is optional. Upload a DOCX, text PDF, TXT or Markdown file, or paste resume text. Review the extracted fields and correct any errors before confirming.
+
 ### Manage profiles
 
-- **Edit or replace source** updates the chosen profile after you confirm the revised details. Existing jobs keep their copies. To generate from updated information, start a new batch. Rerun uses the source from the original job.
+- **Edit candidate** reopens the fields of a manually entered profile. **Edit or replace source** opens the source editor for imported profiles. Confirm the revised details to save them. Existing jobs and reruns keep their original details. Start a new batch to use an updated profile.
 - **+ New candidate** keeps different people or resume versions separate. Identical sources reuse one record. Matching names with different sources have distinct IDs in the picker.
 - The dashboard **Candidate** filter narrows progress, costs and downloads to one profile.
 - **Delete profile** removes the reusable record and its dashboard grouping. Previously submitted jobs keep their source copies and exports. Deleting an individual generated resume leaves the reusable profile intact.
@@ -140,6 +150,7 @@ Local generation routes require the `X-Astra: 1` header and explicit `"generated
 
 - `POST /queue/generate` takes a unique 32-character lowercase hexadecimal `request_id`, `generated` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges.
 - Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (default false, unavailable with Batch).
+- `POST /candidate/manual` previews structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`.
 - `POST /queue/profiles/{key}/generate` adds a confirmed profile revision. This explicitly selects fixed details.
 - `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, optional settings and optional `keep_details`.
 - `POST /run` and `POST /run/live` accept a posting in `job` with the generation flag. The live route is connection-bound. Use the queue for background work.

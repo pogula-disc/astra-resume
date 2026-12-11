@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import AliasChoices, Field, PrivateAttr, field_validator, model_validator
 
 from .model import EFFORT, MODEL, Strict
+from .manual import ManualProfile
 from .pricing import ModelName, Processing
 
 LIMIT = 60
@@ -54,8 +55,13 @@ class Rerun(Generation):
 
 
 class Options(Generation):
+    _manual: ManualProfile | None = PrivateAttr(default=None)
     resume: str = Field(min_length=1, max_length=80000)
     calibration: bool = False
+
+    @property
+    def generation_source(self):
+        return self._manual if self._manual is not None else self.resume
 
 
 class Job(Options):

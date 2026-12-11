@@ -15,7 +15,7 @@ CALL_TIMEOUT = 900
 
 
 async def execute(job, emit, *, checkpoint=None):
-    steps = workflow(job.resume, job.job, job.selected, job.rounds, job.calibration, job.single, job._previous,
+    steps = workflow(job.generation_source, job.job, job.selected, job.rounds, job.calibration, job.single, job._previous,
                      match=job.match, refine=job.refine, hybrid=job.hybrid, simulation=job.simulation,
                      checkpoint=checkpoint, fictional=job.fictional, keep_details=job.keep_details, improve=job.improve)
     maximum = (3 if job.refine else 2) if job.match else (1 if job.single else 1 + 2 * job.rounds)

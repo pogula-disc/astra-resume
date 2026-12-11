@@ -7,6 +7,7 @@ from .candidate import client_label, extract, section_key
 from .engine import LABEL, literal, phrases
 from .layout import BULLET, CLIENT, LOOKUP, PRIVATE
 from .model import Review, ServiceError, Strict
+from .manual import ManualProfile
 from .simulation import validate_grade
 
 NAME = "Alex Morgan"
@@ -61,6 +62,8 @@ class Generated(Strict):
 
 def fixed_details(source):
     """Allowlist metadata. Never forward raw headers, titles, role details or responsibility text."""
+    if isinstance(source, ManualProfile):
+        return source.fixed()
     facts, _ = extract(source)
     profile = []
     active = False
@@ -184,7 +187,8 @@ def render(answer, fixed):
         has_bullets |= bool(bullets)
         if client:
             lines.append("Client: " + client)
-        lines.append(role.title + (" | " + dates if dates else ""))
+        title = fixed["titles"][i - 1] if fixed and "titles" in fixed else ""
+        lines.append((title or role.title) + (" | " + dates if dates else ""))
         lines.extend("• " + bullet for bullet in bullets)
         lines.append("")
     if not has_bullets:
