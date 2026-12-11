@@ -221,14 +221,15 @@ def match_result(source, layout, common, writing, refine, hybrid):
 
 
 def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False,
-             hybrid=False, simulation=False, checkpoint=None, fictional=False, keep_details=False, improve=True):
+             hybrid=False, simulation=False, checkpoint=None, fictional=False, keep_details=False, improve=True,
+             as_of=None):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:
         raise ValueError("Supply a job description and choose one to five rounds.")
     if fictional:
         from .fictional import generate
-        return (yield from generate(source, jd, keep_details, improve, checkpoint))
+        return (yield from generate(source, jd, keep_details, improve, checkpoint, as_of=as_of))
     if simulation:
         from .simulation import exercise
         return (yield from exercise(source, jd, selected, rounds, checkpoint))

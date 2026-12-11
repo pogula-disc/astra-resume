@@ -366,7 +366,8 @@ function drawPerson() {
   $("savedDetails").open=false;
   $("savedPreview").replaceChildren();
   $("personName").textContent=person?.name||(person?"Unnamed candidate":"");
-  $("personSummary").textContent=person?[person.email.join(" · "),person.roles.length+(person.roles.length===1?" role":" roles")].filter(Boolean).join(" · "):"";
+  $("personSummary").textContent=person?[person.email.join(" · "),person.roles.length+(person.roles.length===1?" role":" roles"),
+    person.experience&&person.experience+" of experience"].filter(Boolean).join(" · "):"";
   if(person){
     $("profileState").textContent=editing?"EDITING SAVED PROFILE":ready?"Confirmed":"SAVED SOURCE · CONFIRM ONCE";
     renderResume($("savedPreview"),person.template);
@@ -511,7 +512,9 @@ function present(data) {
   if(data.manual?.profile)fact(contact,"Profile",data.manual.profile);
   facts.replaceChildren(contact,el("h2","Education and dates"),
     el("p",data.education.join("\n")||(data.manual?"Not provided":"Not detected"),"education"),
-    el("h2","Work experience"));
+    el("h2","Work experience"),
+    el("p",data.experience?"Total work experience · "+data.experience:
+      "Check each role’s start and end dates to include total experience in the summary. Use Present for a current role.","muted"));
   for(const [i,role] of data.roles.entries()){
     const card=el("section","","roleCard"), fields=el("dl","","facts");
     card.append(el("small","ROLE "+(i+1),"eyebrow"));

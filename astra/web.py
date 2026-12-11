@@ -21,6 +21,7 @@ from .queue import Queue, compress
 from .manual import ManualProfile
 from .pricing import RATES
 from .engine import run
+from .experience import total_experience
 from .layout import inspect
 from .model import Strict, ServiceError, MODEL
 
@@ -129,7 +130,8 @@ def profile_preview(data):
     if "manual" not in data:
         # Suggestions are independent of the revision and the approved generation inputs.
         data["manual_prefill"] = prefill.fields(data, source)
-    return dict(**data, overview=overview(source), template=list(files.styled(source)))
+    return dict(**data, experience=total_experience(data["roles"]),
+                overview=overview(source), template=list(files.styled(source)))
 
 
 @app.post("/candidate")
@@ -141,8 +143,7 @@ def candidate_details(body: Source):
 
 @app.post("/candidate/manual")
 def manual_details(body: ManualProfile):
-    source = body.source()
-    return dict(**body.details(), source=source, template=list(files.styled(source)))
+    return profile_preview(dict(**body.details(), source=body.source()))
 
 
 class DirectTest(Job):

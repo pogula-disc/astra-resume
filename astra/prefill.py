@@ -1,11 +1,10 @@
 """Translate an import preview into editable fields without changing its saved revision."""
 import re
 
-from .candidate import LINKEDIN, PERIOD, WHEN, section_key
+from .candidate import LINKEDIN, section_key
+from .experience import CURRENT, PERIOD, RANGE
 from .layout import BULLET, CLIENT, LOOKUP
 
-_CURRENT = r"present|current|now|till date|ongoing"
-_RANGE = re.compile(rf"({WHEN})\s*(?:–|—|-|to|through|until)\s*({WHEN}|{_CURRENT})", re.I)
 _PLACE = re.compile(r"(.+?)\s+\(([^()]+)\)$")
 _LOCATION = re.compile(r"(?:client\s+|school\s+)?location\s*[:–—-]\s*(.+)", re.I)
 _SITE = re.compile(r"(?i)(?:https?://|www\.|github\.com/|gitlab\.com/)[^\s|<>]+")
@@ -19,10 +18,10 @@ _TRIM = " \t|,;:–—-"
 
 
 def _dates(value, *, education=False):
-    match = _RANGE.fullmatch(value)
+    match = RANGE.fullmatch(value)
     if match:
         start, end = match.groups()
-        if not education and re.fullmatch(_CURRENT, end, re.I):
+        if not education and re.fullmatch(CURRENT, end, re.I):
             end = "Present"
         return dict(start=start, end=end)
     # Keep a single graduation date in the end field. Never invent a missing date.

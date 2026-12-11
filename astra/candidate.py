@@ -7,14 +7,12 @@ from typing import Literal
 from pydantic import Field
 
 from .batches import Batch, Submission
+from .experience import PERIOD
 from .layout import ACTION, BULLET, CLIENT, DATE, LOOKUP, META, RESP, ROLE, TITLE, heading, inspect
 
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[\w-]+")
 PHONE = re.compile(r"(?<!\d)(?:\+?\d{1,3}[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)")
 LINKEDIN = re.compile(r"(?i)(?:https?://)?(?:[\w-]+\.)?linkedin\.com/[^\s|<>()]+")
-MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
-WHEN = rf"(?:(?:{MONTH}[ .’'/-]*|\d{{1,2}}[/.-])(?:\d{{4}}|\d{{2}})|(?:19|20)\d{{2}})"
-PERIOD = re.compile(rf"(?i)\b{WHEN}(?:\s*(?:–|—|-|to|through|until)\s*(?:{WHEN}|present|current|now|till date|ongoing))?\b")
 EDUCATION = re.compile(r"(?i)\b(?:education(?:al)?|academics?|schooling|degrees?)\b")
 POSITION = re.compile(r"(?i)\b(?:developer|engineer|architect|consultant|analyst|manager|specialist|administrator|programmer|lead|director|intern|scientist|designer|SRE|SDE|officer|coordinator|tester)\b")
 OTHER = re.compile(r"(?i)^(?:environment|tools|technologies(?: used)?|tech stack|project(?: description| overview| details)?|description|overview|team size|domain|location|duration|dates?|period)\s*[:–—-]")

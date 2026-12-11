@@ -1,6 +1,7 @@
 """A single local server owns the durable queue. HTTP requests never own generation tasks."""
 import asyncio
 from dataclasses import dataclass
+from datetime import date
 import hashlib
 import io
 import json
@@ -496,6 +497,10 @@ class Queue:
         # Older jobs without this flag were submitted under the one-call default.
         common.setdefault("improve", False)
         job = Job(job=row["description"], **common)
+        # A Batch result can arrive in a different month from its request.
+        queued_at = json.loads(row["info"]).get("queued_at") or row["started"]
+        if queued_at is not None:
+            job._as_of = date.fromtimestamp(queued_at)
         if manual:
             job._manual = ManualProfile.model_validate(manual)
         job._fast = processing == "fast"

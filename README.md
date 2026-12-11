@@ -32,6 +32,10 @@ Extra High remains available in the reasoning selector. It can take longer. For 
 
 Every new resume uses the selected candidate’s name. Clearing the selection preserves the job descriptions and disables generation. The offline example is separate from the live queue.
 
+**Total work experience** appears during candidate confirmation, on the saved candidate card and in the professional summary. Astra counts each calendar month worked once, including the first and last months of each role. It excludes gaps, education and future months. **Present** runs through the month you submit the job. Rerunning recalculates the total from the original work dates. The calculation runs locally without an extra API call.
+
+Use month and year for every role, for example **Jan 2021 – Mar 2024**. For year-only dates, Astra labels the midpoint of the possible totals as an estimate rounded to whole years. If a range is missing or invalid, generation continues without a calculated total. Edit the candidate’s work dates to include it.
+
 The app sends client names, client locations, employment dates and education with the posting and target title. It inserts contact details, separate Profile text and any manually supplied titles locally. The model scores the titles it proposes. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs. The optional hiring client names the export.
 
 **Rerun** uses the original candidate details and posting. For an older job without a candidate, **Choose candidate** reopens its posting, title and hiring client. Select or add a candidate before generating a new version. On upgrade, unassigned jobs waiting for submission are marked interrupted. Existing results remain available and provider batches already submitted can still return their original results.

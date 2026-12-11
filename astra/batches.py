@@ -1,5 +1,6 @@
 """Local batch inputs and portable filenames. No model call is needed for naming."""
 import csv
+from datetime import date
 import io
 import re
 import unicodedata
@@ -68,6 +69,7 @@ class Options(Generation):
 
 
 class Job(Options):
+    _as_of: date | None = PrivateAttr(default=None)
     _fast: bool = PrivateAttr(default=False)
     _previous: dict | None = PrivateAttr(default=None)
     selected: list[int]

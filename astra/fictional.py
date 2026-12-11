@@ -5,6 +5,7 @@ from typing import Literal
 
 from .candidate import client_label, extract, section_key
 from .engine import LABEL, literal, phrases
+from .experience import total_experience
 from .layout import BULLET, CLIENT, LOOKUP, PRIVATE
 from .model import InvalidOutput, Review, ServiceError, Strict
 from .manual import ManualProfile
@@ -23,7 +24,7 @@ details in generated fields. Use standard notation for technical metrics.
 If repair is supplied, return a complete corrected resume and score that exact version.
 Omit headings, instructions, placeholders and footers. Use ordinary resume and scoring language throughout. Omit exercise labels and
 submission notices from every output field. Write a focused summary, relevant grouped skills
-and distinct technical stories per role. Make seniority, relevant years, specialization and production scope obvious in
+and distinct technical stories per role. Make seniority, specialization and production scope obvious in
 a 15-second scan. Use realistic invented achievements. Concentrate depth in recent roles. Show
 the problem, design decisions, ownership, failure modes and measured results. Vary measures
 such as throughput, latency, incident recovery, cost and adoption. Check technology timelines,
@@ -58,10 +59,14 @@ class Generated(Strict):
     review: Review
 
 
-def fixed_details(source):
+def fixed_details(source, *, as_of=None):
     """Allowlist metadata. Never forward raw headers, titles, role details or responsibility text."""
-    if isinstance(source, ManualProfile):
-        return source.fixed()
+    fields = source.fixed() if isinstance(source, ManualProfile) else _imported_details(source)
+    fields["experience"] = total_experience(fields["roles"], as_of)
+    return fields
+
+
+def _imported_details(source):
     facts, _ = extract(source)
     if not facts["name"]:
         raise ValueError("Enter the candidate name on its own line at the top of the resume.")
@@ -140,6 +145,34 @@ def clean(value, *, optional=False):
     return value
 
 
+# Local fallback for responses that omit the locked phrase or substitute the
+# posting's minimum. Keep unrelated metrics such as "cut rollout time to 2 months".
+_NUMBER = (r"(?:\d+(?:\.\d+)?\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+           r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)")
+_DURATION = (rf"\b(?:about |over |more than |nearly |at least |less than |approximately )?"
+             rf"(?:(?:a|{_NUMBER}) decades?|{_NUMBER} (?:years?|yrs?|months?)"
+             rf"(?:,? (?:and )?{_NUMBER} months?)?)\b['’]?")
+_TENURE = re.compile(
+    rf"{_DURATION}(?: of)? (?:[\w-]+ ){{0,3}}experience\b"
+    rf"|(?:^|(?<=with )|(?<=brings )|(?<=has )){_DURATION}(?= (?:\w+ing|in|as|across)\b)", re.I)
+
+
+def _summary_with_experience(summary, total):
+    phrase = f"{total} of professional experience" if total else "professional experience"
+    used = False
+
+    def replace(match):
+        nonlocal used
+        text = phrase if not used else "experience"
+        used = True
+        return text[0].upper() + text[1:] if match.start() == 0 else text
+
+    summary = _TENURE.sub(replace, summary)
+    if total and not used:
+        return phrase[0].upper() + phrase[1:] + ". " + summary
+    return summary
+
+
 def render(answer, fixed):
     """Keep usable fields and identify substantive omissions before accepting a score."""
     if fixed and len(answer.roles) != len(fixed["roles"]):
@@ -168,6 +201,8 @@ def render(answer, fixed):
     lines = list(fixed["header"]) if fixed else ["Alex Morgan", "alex.morgan@example.org"]
     summary = field("Professional summary", answer.summary)
     if summary:
+        if fixed:
+            summary = _summary_with_experience(summary, fixed["experience"])
         lines.extend(["", "Professional Summary", summary])
     skills = items("Skill", answer.skills)
     if skills:
@@ -227,10 +262,10 @@ def result_for(resume, review, stages, reason, history, saved_pass):
                 correction_warning=reason if not review or review.needs_rewrite else "")
 
 
-def generate(source, jd, keep_details=False, improve=True, checkpoint=None):
+def generate(source, jd, keep_details=False, improve=True, checkpoint=None, *, as_of=None):
     if not keep_details:
         raise ValueError(CANDIDATE_REQUIRED)
-    return (yield from _draft(fixed_details(source), jd, improve, checkpoint))
+    return (yield from _draft(fixed_details(source, as_of=as_of), jd, improve, checkpoint))
 
 
 def example_steps(jd):
@@ -242,8 +277,17 @@ def _draft(fixed, jd, improve, checkpoint):
     if not jd.strip():
         raise ValueError("Supply a job description.")
     data = {"posting": jd}
+    instructions = INSTRUCTIONS
     if fixed:
         data.update(fixed_roles=fixed["roles"], fixed_education=fixed["education"])
+        total = fixed["experience"]
+        if total:
+            instructions += (f'\nInclude the exact phrase "{total} of professional experience" once in the '
+                             "summary's opening sentence. This is the locked career total across all roles, "
+                             "independent of tenure in any technology. Use this total when scoring. "
+                             "Omit other tenure claims. Never substitute the posting's required years.")
+        else:
+            instructions += "\nWork dates are incomplete. Omit years of experience and do not estimate a total."
     history, stages = [], {}
     best = saved = first = None
     saved_issues = []
@@ -253,7 +297,7 @@ def _draft(fixed, jd, improve, checkpoint):
         title = "Writing and scoring the resume" if n == 1 else (
             "Repairing invalid output and rescoring" if "repair" in data else "Correcting gaps and rescoring")
         try:
-            answer = yield title, Generated, INSTRUCTIONS, dict(data)
+            answer = yield title, Generated, instructions, dict(data)
             resume, issues = render(answer, fixed)
             # A partial draft is preferable to losing the entire response. Prefer the
             # draft with fewer omissions until an exact, validated score is available.
