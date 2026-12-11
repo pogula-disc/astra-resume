@@ -98,11 +98,11 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 4. Add school, degree, field of study, location and dates. Use **+ Add education** for additional entries.
 5. Choose **Review and save profile**, check the details, confirm and select **Save candidate profile**. This works locally without a job description, resume or API key.
 
-**Import resume** is optional. Upload a DOCX, text PDF, TXT or Markdown file, or paste resume text. Review the extracted fields and correct any errors before confirming.
+**Import resume** is optional. Upload a DOCX, text PDF, TXT or Markdown file, or paste resume text. Select **Enter manually** to edit the extracted contact details, profile, roles and education. From candidate confirmation, select **Edit fields** to open the same form. Check the dates and locations before saving. When you save through the form, any job title left in a field stays fixed. Clear a title to let Astra choose it.
 
 ### Manage profiles
 
-- **Edit candidate** reopens the fields of a manually entered profile. **Edit or replace source** opens the source editor for imported profiles. Confirm the revised details to save them. Existing jobs and reruns keep their original details. Start a new batch to use an updated profile.
+- **Edit candidate** opens the filled form for saved candidates, including earlier imports. You can still view the imported text under **Import resume**. The text stays local when you save through the form. Confirm the revised fields to update the same profile. Existing jobs and reruns keep their original details. Start a new batch to use an updated profile.
 - **+ New candidate** keeps different people or resume versions separate. Identical sources reuse one record. Matching names with different sources have distinct IDs in the picker.
 - The dashboard **Candidate** filter narrows progress, costs and downloads to one profile.
 - **Delete profile** removes the reusable record and its dashboard grouping. Previously submitted jobs keep their source copies and exports. Deleting an individual generated resume leaves the reusable profile intact.
@@ -162,7 +162,7 @@ Local generation routes require the `X-Astra: 1` header and explicit `"generated
 - `POST /queue/profiles/{key}/generate` takes the confirmed profile’s `revision`, a unique 32-character lowercase hexadecimal `request_id`, `generated: true` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges. Posting-only routes reject requests before queueing.
 - The response includes `batch` and `job_ids` in submission order. `POST /queue/progress` takes `ids` for up to 60 jobs and returns progress keyed by job ID. Deleted jobs are omitted. Set `include_postings: true` to restore the submitted titles, clients, descriptions and candidate names.
 - Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (defaults to true for Standard and Fast, false for Batch). API clients can explicitly send `improve: false` for a single request. Batch rejects `improve: true`.
-- `POST /candidate/manual` previews structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`.
+- `POST /candidate` and imported profile responses include editable suggestions in `manual_prefill`. These may be incomplete. `POST /candidate/manual` validates structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`. The optional `import_source` retains the imported text locally for the source editor.
 - `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, `keep_details: true` and optional settings. The original job must have candidate details.
 - `POST /run` and `POST /run/live` require a candidate resume in `resume`, a posting in `job`, the generation flag and `keep_details: true`. The live route is connection-bound. Use the queue for background work. For direct `POST /queue/batches` submissions, also supply `keep_details: true` and ensure the candidate name matches the resume.
 - `POST /queue/jobs/{key}/delete` requires explicit confirmation.

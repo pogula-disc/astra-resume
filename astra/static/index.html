@@ -48,7 +48,7 @@
 <p class="eyebrow" id="profileState"></p>
 <h3 id="personName"></h3><p id="personSummary"></p>
 <details id="savedDetails"><summary>View saved details</summary><div id="savedPreview"></div></details>
-<div class="tools"><button id="editPerson">Edit or replace source</button><button id="removePerson" class="danger">Delete profile</button></div>
+<div class="tools"><button id="editPerson">Edit candidate</button><button id="removePerson" class="danger">Delete profile</button></div>
 </div>
 <div id="sourceForm">
 <div class="entryModes" role="group" aria-label="Candidate entry method">
@@ -56,6 +56,7 @@
 <button id="importMode" aria-pressed="false">Import resume</button>
 </div>
 <form id="manualForm" autocomplete="off">
+<p class="muted" id="prefillHint" hidden>Filled from your resume. Check the fields before saving. Clear any job title you want Astra to choose.</p>
 <div class="bar"><h3>Contact information</h3><small>* Required</small></div>
 <div id="contactFields" class="candidateFields">
 <label class="field wide">Full name *<input name="name" required maxlength="160" placeholder="First and last name"></label>
@@ -131,7 +132,7 @@
 <p class="intro">Confirm the details to keep. Astra generates the summary, skills and responsibilities. Manually entered job titles stay fixed.</p>
 <div class="review" id="reviewLayout">
 <article>
-<div class="bar"><h2>Candidate details</h2><button id="back">Back to jobs</button></div>
+<div class="bar"><h2>Candidate details</h2><div class="tools"><button id="editFields">Edit fields</button><button id="back">Back to jobs</button></div></div>
 <details id="correct"><summary>Correct missing or inaccurate details</summary>
 <label for="corrections">Edit the source text and refresh the details below. Use separate lines for each client, role and date range.</label>
 <textarea id="corrections" maxlength="80000"></textarea>

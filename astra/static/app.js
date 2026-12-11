@@ -12,7 +12,7 @@ function button(text, fn, cls) {
   return b;
 }
 let view = "inputs", busy = false, board = null, result, saved = null, example = false;
-let lastSubmission = null, profile = null, detectTimer;
+let lastSubmission = null, profile = null, detectTimer, detection=0;
 let person=null, people=[], editing=false, creating=false, profileOnly=false, personChoice="";
 const expanded = new Set();
 function screen(id) {
@@ -67,19 +67,28 @@ function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2,"0");
 }
+function stopDetection(){
+  clearTimeout(detectTimer);
+  detection++;
+}
 $("resume").oninput = () => {
   profile=null;
   $("confirm").checked=false;
-  clearTimeout(detectTimer);
+  stopDetection();
+  const version=detection;
   const source=$("resume").value;
   $("detected").textContent=source.trim()?"Reading candidate details locally…":"Upload or paste a source resume.";
-  if (!source.trim())return;
+  if (!source.trim()){
+    if(!manual.dirty())fillManual(person?.manual?person:null,"");
+    return;
+  }
   detectTimer=setTimeout(async()=>{
     try{
       const data=await request("/candidate",{resume:source});
-      if($("resume").value===source)$("detected").textContent=(data.name||"Name not detected")+" · "+
-        data.roles.length+" roles detected. Review the client names and dates.";
-    }catch(e){if($("resume").value===source)$("detected").textContent=e.message;}
+      if(version!==detection)return;
+      if(!manual.dirty()&&manualSource!==source)fillManual(data,source);
+      showDetected(data);
+    }catch(e){if(version===detection)$("detected").textContent=e.message;}
   },300);
 };
 function clean(value) {
@@ -198,9 +207,20 @@ $("csvFile").onchange = () => task(async()=>{
 });
 const reusable = () => Boolean(person?.confirmed && !editing);
 const manual=candidateForm();
-let manualMode=true;
+let manualMode=true, manualSource="";
+const importText=data=>(data?.manual?data.import_source||"":data?.source||"").replace(/\r\n?/g,"\n");
+function showDetected(data){
+  $("detected").textContent=(data.name||"Name not detected")+" · "+
+    data.roles.length+" roles detected. Select Enter manually to edit the fields.";
+}
+function fillManual(data,source){
+  if(person?.manual&&source===importText(person))data=person;
+  manual.reset(data?.manual??data?.manual_prefill);
+  manualSource=source;
+  $("prefillHint").hidden=!source;
+}
 function changedCandidate(){
-  return manual.dirty()||$("resume").value!==(person?.manual?"":person?.source||"");
+  return manual.dirty()||$("resume").value!==importText(person);
 }
 function entryMode(useManual){
   manualMode=useManual;
@@ -211,13 +231,27 @@ function entryMode(useManual){
   profile=null;
   $("confirm").checked=false;
 }
-for(const id of ["manualMode","importMode"]){
-  $(id).onclick=()=>{
-    message("");
-    entryMode(id==="manualMode");
-    drawPerson();
-  };
+async function editFields(){
+  stopDetection();
+  const source=$("resume").value;
+  if(source.trim()&&source!==manualSource){
+    if(!manual.dirty()||confirm("Replace your unsaved manual edits with the updated resume? Cancel keeps your edits.")){
+      const data=await request("/candidate",{resume:source});
+      fillManual(data,source);
+      showDetected(data);
+    }else{
+      $("detected").textContent="Your manual edits are still in the form.";
+    }
+  }
+  entryMode(true);
+  drawPerson();
 }
+$("manualMode").onclick=()=>task(editFields);
+$("importMode").onclick=()=>{
+  message("");
+  entryMode(false);
+  drawPerson();
+};
 function personLabel(p, list) {
   const duplicate=list.some(other=>other.id!==p.id&&other.name===p.name);
   const suffix=duplicate?" · "+new Date(p.used*1000).toLocaleDateString()+" · "+p.id.slice(0,6):"";
@@ -240,7 +274,6 @@ function drawPerson() {
   $("sourceForm").hidden=ready||choosing;
   $("cancelEdit").hidden=!editing;
   $("editPerson").hidden=!ready;
-  $("editPerson").textContent=person?.manual?"Edit candidate":"Edit or replace source";
   $("inspect").hidden=ready||choosing;
   $("savedDetails").open=false;
   $("savedPreview").replaceChildren();
@@ -259,20 +292,21 @@ function drawPerson() {
   $("generation").hidden=!ready&&profileOnly;
   $("saveOnly").hidden=ready||!profileOnly;
   $("saveNotice").textContent=editing?"Update the saved profile for "+person.name+". Existing jobs keep their original details.":"Save this candidate under the name shown above.";
+  if(manualMode&&manualSource)$("saveNotice").textContent+=" The imported text stays local. Saved fields are used for new resumes.";
   if(ready)profile=person;
   count();settings();
 }
 function setPerson(data,create=false) {
-  clearTimeout(detectTimer);
+  stopDetection();
   person=data;editing=false;creating=create;profileOnly=false;profile=null;
   $("confirm").checked=false;
-  manual.reset(data?.manual);
+  $("resume").value=importText(data);
+  fillManual(data,$("resume").value);
   entryMode(!data||Boolean(data.manual));
-  $("resume").value=data?.manual?"":data?.source||"";
   $("corrections").value="";
   $("facts").replaceChildren();
   $("sourcePreview").replaceChildren();
-  $("detected").textContent=data?(data.name||"Candidate")+" · Source saved. Review the details and confirm once.":"Upload or paste a source resume.";
+  $("detected").textContent=manualSource?(data.name||"Candidate")+" · Select Enter manually to edit the extracted fields.":"Upload or paste a source resume.";
   drawPerson();
 }
 async function choosePerson(id,create=false) {
@@ -292,9 +326,10 @@ $("newPerson").onclick=()=>task(async()=>{
 });
 $("editPerson").onclick=()=>{
   editing=true;profile=null;
+  entryMode(true);
   $("detected").textContent="Edit the text or upload an updated resume for this candidate. To add another person, choose New candidate.";
   drawPerson();
-  (manualMode?$("manualForm").elements.namedItem("name"):$("resume")).focus();
+  $("manualForm").elements.namedItem("name").focus();
 };
 $("cancelEdit").onclick=()=>setPerson(person);
 $("removePerson").onclick=()=>task(async()=>{
@@ -314,7 +349,9 @@ async function storeDraft(source) {
   return data;
 }
 async function reviewSource(only) {
+  stopDetection();
   const source=$("resume").value;
+  if(!manualMode&&person&&manual.dirty()&&!confirm("Review the imported text instead? Saving it will replace your manual edits."))return;
   const data=manualMode?await request("/candidate/manual",manual.read()):
     person?await request("/candidate",{resume:source}):await storeDraft(source);
   if(!data||reusable())return;
@@ -328,11 +365,14 @@ async function savePerson(){
   count();
   if($("saveOnly").disabled)throw new Error("Review and confirm the current candidate details first.");
   const body={revision:profile.revision,confirmed:true};
-  if(profile.manual)body.manual=profile.manual;
+  if(profile.manual){
+    body.manual=profile.manual;
+    if(manualSource)body.import_source=manualSource;
+  }
   else body.resume=profile.source;
-  if(person&&(editing||!profile.manual))Object.assign(body,{profile_id:person.id,previous_revision:person.revision});
+  if(person)Object.assign(body,{profile_id:person.id,previous_revision:person.revision});
   const {id}=await request(profile.manual?"/queue/profiles/manual":"/queue/profiles",body);
-  const data={...profile,id,confirmed:true};
+  const data=await request("/queue/profiles/"+id);
   people=[{id,name:data.name,confirmed:true,used:Date.now()/1000},...people.filter(p=>p.id!==id)];
   setPerson(data);
   screen("inputs");
@@ -361,10 +401,15 @@ function fact(list, label, value) {
   list.append(el("dt",label),el("dd",text||(profile?.manual?"Not provided":"Not detected"),text?"":"missing"));
 }
 function present(data) {
-  if(!data.manual)$("resume").value=data.source;
+  if(!data.manual){
+    $("resume").value=data.source;
+    if(!manual.dirty()&&manualSource!==$("resume").value)fillManual(data,$("resume").value);
+    showDetected(data);
+  }
   profile=data;
   $("confirm").checked=false;
   $("correct").hidden=Boolean(data.manual);
+  $("editFields").hidden=Boolean(data.manual);
   $("back").textContent=data.manual?"Edit details":"Back to jobs";
   $("corrections").value=data.manual?"":$("resume").value;
   const facts=$("facts"), contact=el("dl","","facts");
@@ -398,12 +443,18 @@ function present(data) {
   count();settings();
 }
 $("corrections").oninput=()=>{$("confirm").checked=false;count();};
-$("refresh").onclick=()=>task(async()=>{
+async function refreshSource(){
+  stopDetection();
   const source=$("corrections").value;
   const data=await request("/candidate",{resume:source});
-  $("resume").value=source;
-  $("resume").oninput();
   present(data);
+}
+$("refresh").onclick=()=>task(refreshSource);
+$("editFields").onclick=()=>task(async()=>{
+  if($("corrections").value!==$("resume").value)await refreshSource();
+  await editFields();
+  screen("inputs");
+  $("manualForm").scrollIntoView({block:"start"});
 });
 function validateJobs(){
   const items=postings();

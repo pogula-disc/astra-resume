@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import candidate, display, files, profiles, fictional, progress
+from . import candidate, display, files, profiles, fictional, prefill, progress
 from .batches import Batch, Controls, Job, JobList, Rerun, parse_csv
 from .queue import Queue, compress
 from .manual import ManualProfile
@@ -123,11 +123,19 @@ def overview(source):
     return sorted(kinds.intersection({"summary", "skills"}))
 
 
+def profile_preview(data):
+    source = data["source"]
+    if "manual" not in data:
+        # Suggestions are independent of the revision and the approved generation inputs.
+        data["manual_prefill"] = prefill.fields(data, source)
+    return dict(**data, overview=overview(source), template=list(files.styled(source)))
+
+
 @app.post("/candidate")
 def candidate_details(body: Source):
     source = candidate.prepare(body.resume)
     profile, _ = candidate.extract(source)
-    return dict(**profile, source=source, overview=overview(source), template=list(files.styled(source)))
+    return profile_preview(dict(**profile, source=source))
 
 
 @app.post("/candidate/manual")
@@ -243,8 +251,7 @@ async def list_profiles():
 
 @app.get("/queue/profiles/{key}")
 async def get_profile(key: str):
-    data = app.state.queue.profiles.detail(key)
-    return dict(**data, overview=overview(data["source"]), template=list(files.styled(data["source"])))
+    return profile_preview(app.state.queue.profiles.detail(key))
 
 
 @app.post("/queue/profiles/draft")

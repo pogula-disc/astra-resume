@@ -1,6 +1,6 @@
 "use strict";
 
-// Keep structured fields independent from the optional resume import editor.
+// Use the same editor for typed profiles and locally extracted suggestions.
 function candidateForm() {
   const form=document.getElementById("manualForm");
   const contact=document.getElementById("contactFields");
@@ -52,15 +52,18 @@ function candidateForm() {
       number(list);
     };
     list.append(row);
-    number(list);
-    if(focus)row.querySelector("input").focus();
+    if(focus){
+      number(list);
+      row.querySelector("input").focus();
+    }
   }
   function reset(value={}){
     fill(contact,value);
     roles.replaceChildren();
     education.replaceChildren();
-    for(const role of value.roles||[{}])add(roles,role);
-    for(const entry of value.education||[{}])add(education,entry);
+    for(const role of value.roles?.length?value.roles:[{}])add(roles,role);
+    for(const entry of value.education?.length?value.education:[{}])add(education,entry);
+    number(roles);
     number(education);
     original=JSON.stringify(read());
   }

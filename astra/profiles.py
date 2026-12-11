@@ -28,6 +28,7 @@ class Save(Approval):
 
 class SaveManual(Approval):
     manual: ManualProfile
+    import_source: str | None = Field(default=None, min_length=1, max_length=80000)
 
 
 class Generate(JobList):
@@ -144,6 +145,9 @@ class Profiles:
             facts, selected = body.manual.details(), []
             if facts["revision"] != body.revision:
                 raise ValueError("The candidate details changed. Review them again before saving.")
+            # Keep the import editor separate from the approved, structured job snapshot.
+            if body.import_source:
+                facts["import_source"] = body.import_source
             source = body.manual.source()
         else:
             facts, selected = candidate.verified(body.resume, body.revision, metadata_only=True)
@@ -161,6 +165,8 @@ class Profiles:
         else:
             # Identical content is safe to reuse. Names alone never authorize an overwrite.
             key = existing["id"] if existing else uuid4().hex
+            if existing and isinstance(body, SaveManual):
+                return key
         with self.db:
             self.write(key, facts["name"], source, facts, selected, True, time.time())
         return key
