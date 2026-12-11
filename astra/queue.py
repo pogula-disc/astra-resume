@@ -153,7 +153,7 @@ class Queue:
         existing = self.db.execute("SELECT fingerprint FROM batches WHERE id=?", (key,)).fetchone()
         if existing:
             if existing[0] != digest:
-                raise ValueError("This submission ID already belongs to another batch.")
+                raise ValueError("This request ID already belongs to another submission.")
             return key
         common = batch.model_dump(exclude={"postings", "request_id", "tailor_overview"})
         if batch._manual:
@@ -185,6 +185,7 @@ class Queue:
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
+                            bulk=len(batch.postings) > 1 or batch.processing == "batch",
                             effort=batch.effort, hybrid=batch.hybrid, simulation=batch.simulation or batch.fictional,
                             fictional=batch.fictional, keep_details=batch.keep_details, queued_at=now)
                 if previous:
@@ -231,14 +232,18 @@ class Queue:
                 if batch not in candidates:
                     raw = self.db.execute("SELECT common FROM batches WHERE id=?", (batch,)).fetchone()[0]
                     candidates[batch] = json.loads(raw)["candidate"]
+                bulk = info.get("bulk")
+                if bulk is None:
+                    bulk = info.get("processing") == "batch" or len(self.job_ids(batch)) > 1
                 item.update(title=row["title"], client=row["client"], job=row["description"],
-                            candidate=candidates[batch])
+                            candidate=candidates[batch], bulk=bulk)
             jobs[row["id"]] = item
         return dict(jobs=jobs, paused=bool(self.settings()["pause"]))
 
     def dashboard(self):
         rows = []
         for r in self.db.execute("""SELECT j.id,j.batch,title,client,stem,state,started,ended,info,
+                                    COUNT(*) OVER (PARTITION BY j.batch) AS siblings,
                                     b.folder,b.created,p.profile AS profile_id FROM jobs j JOIN batches b ON j.batch=b.id
                                     LEFT JOIN batch_profiles p ON p.batch=j.batch
                                     ORDER BY b.created DESC,j.rowid"""):
@@ -247,6 +252,9 @@ class Queue:
             item["day"] = item["folder"][:10]
             item.setdefault("model", MODEL)
             item.setdefault("processing", "standard")
+            # Original multi-posting jobs predate the bulk flag.
+            size = item.pop("siblings")
+            item.setdefault("bulk", size > 1 or item["processing"] == "batch")
             # Older saved jobs stored only the minimum of the three dimensions.
             target = 100 if item.get("simulation") else TARGET
             item["target_met"] = None
@@ -392,7 +400,7 @@ class Queue:
                     hybrid=common.get("hybrid", False), simulation=common.get("simulation", False) or common.get("fictional", False),
                     fictional=common.get("fictional", False), keep_details=common.get("keep_details", False),
                     queued_at=time.time())
-        for field in ("previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
+        for field in ("bulk","previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:
                 info[field] = previous[field]
         info["prior_calls"] = previous.get("prior_calls", 0) + previous.get("calls", 0)

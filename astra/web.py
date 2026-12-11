@@ -270,6 +270,14 @@ async def save_manual(body: profiles.SaveManual):
     return {"id": app.state.queue.profiles.save(body)}
 
 
+@app.post("/queue/profiles/{key}/resume", status_code=202)
+async def single_resume(key: str, body: profiles.Resume):
+    require_key()
+    queue = app.state.queue
+    submission = queue.submit(queue.profiles.batch(key, body.submission()), profile_id=key)
+    return {"job_id": queue.job_ids(submission)[0]}
+
+
 @app.post("/queue/profiles/{key}/generate", status_code=202)
 async def from_profile(key: str, body: profiles.Generate):
     require_key()
@@ -339,7 +347,9 @@ async def delete_resume(key: str, body: DeleteResume):
 async def rerun(key: str, body: Rerun):
     require_key()
     require_fictional(body)
-    return {"batch": app.state.queue.rerun(key, body)}
+    queue = app.state.queue
+    submission = queue.rerun(key, body)
+    return {"batch": submission, "job_id": queue.job_ids(submission)[0]}
 
 
 @app.post("/queue/jobs/{key}/{action}")

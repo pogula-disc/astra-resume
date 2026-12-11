@@ -24,18 +24,48 @@ del,ins{display:block;white-space:pre-wrap;font-size:14px;padding:10px;text-deco
 #timing{color:var(--green);font-weight:600}
 @media(max-width:780px){.options{max-height:none;overflow:visible}}
 nav,.tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-nav button{border-color:transparent}
-nav button:hover{border-color:var(--line)}
+header nav{padding:4px;background:#f1f5f3;border:1px solid #e6eeeb;border-radius:12px;gap:3px}
+header nav button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border-color:transparent;background:transparent;color:var(--dim)}
+header nav button:hover{background:#e4efeb;color:var(--green)}
+header nav [aria-current=page]{color:#064f47;background:white;box-shadow:0 1px 4px #1d493717;border-color:#d5e4de}
+header .model{background:#eaf5f0;border-radius:20px;padding:6px 12px;font-size:12px}
+@media(min-width:901px){header .bar{display:grid;grid-template-columns:1fr auto 1fr}header .model{justify-self:end}}
+@media(max-width:900px){header nav{order:3;width:100%}header nav button{flex:auto;font-size:13px;padding:9px 4px}header .model{font-size:11px}header .wrap.bar{padding:12px 0}}
+@media(max-width:470px){header nav button{font-size:12px;padding:9px 2px}header nav svg,header .model{display:none}}
 input:not([type=checkbox]){font:inherit;border:1px solid #b7cbc4;background:#fcfdfd;border-radius:8px;padding:10px 12px;max-width:100%;color:inherit}
 .field{display:block;margin:15px 0 5px;font-size:14px;font-weight:600}
 .field input,.field textarea{display:block;width:100%;margin:6px 0;font-weight:400}
 .posting textarea{min-height:138px}
 .posting summary{overflow-wrap:anywhere}
 .importTools{margin:15px 0 6px}
+.importTools[hidden]{display:none}
 .importTools a{font-size:14px;color:var(--green)}
 #postings{margin-top:12px;max-height:620px;overflow:auto;padding-right:4px}
 #postings:empty{display:none}
-#submittedJobs:not(:empty){margin-top:15px}
+#submittedJobs:not(:empty),#bulkJobs:not(:empty){margin-top:15px}
+#jobPanel{min-width:0}
+#inputs[data-mode=single] #postings{padding:0;overflow:visible;max-height:none;margin-top:16px}
+.singlePosting .field:first-child{margin-top:0}
+.singlePosting .job{min-height:220px}
+#jobPanel .bar>button{padding:9px 13px}
+#batchNotice{background:#eaf6f0;border-left:3px solid #31826d;color:#214e46;padding:12px 14px;margin-top:12px;font-size:14px;border-radius:4px 10px 10px 4px}
+#batchSummary,#counts{font-size:14px;color:var(--dim);margin:8px 0}
+#profilePanel.ready+#savedOptions #counts{display:none}
+.generationChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#scope .generationChoices{grid-template-columns:minmax(0,1fr);gap:0}
+.generationChoices label{font-weight:600;font-size:14px}
+.generationChoices select{padding:10px}
+@media(max-width:540px),(min-width:781px) and (max-width:1110px){
+  .generationChoices{grid-template-columns:minmax(0,1fr);gap:0}
+}
+#groupFilter select{max-width:230px}
+#board .intro{margin-top:4px}
+#backToJobs{background:transparent;border:0;padding:2px 0;color:var(--green)}
+.overviewTotals{font-size:14px;color:var(--dim);margin:3px 0 14px}
+#queueSettings{padding:12px 0 0;color:#214740;font-size:14px;margin:0}
+#queueSettings .bar{margin:12px 0}
+#queueSettings>small{display:block;margin-top:6px}
+#jobList{margin-top:16px}
 .submittedJob{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;border-top:1px solid var(--line);padding:16px 0}
 .submittedJob:last-child{padding-bottom:0}
 .submittedJob details{padding:0;border:0;min-width:0}
@@ -52,7 +82,6 @@ input:not([type=checkbox]){font:inherit;border:1px solid #b7cbc4;background:#fcf
 .jobProgress:hover{box-shadow:0 0 0 2px #075d4926}
 .jobProgress:not([data-state=running]) .progressStats{display:none}
 .progressStats{font-weight:500;white-space:nowrap}
-#nextJob{width:100%;margin-top:16px}
 .jobRow{scroll-margin-top:18px}
 @keyframes turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.jobProgress[data-state=running]::before{animation:none}}
@@ -157,9 +186,16 @@ dialog .actions{margin-bottom:0}
 #personSummary{margin:4px 0 15px;white-space:pre-line;color:var(--dim)}
 #savedPreview{margin-top:16px}
 #profileStorage:not(:empty){display:block;margin-top:15px}
+#profilePanel.ready #person{margin:12px 0}
+#profilePanel.ready #personName{display:none}
+#profilePanel.ready #profileState{display:inline-block;background:#e4f5ed;color:#126752;padding:3px 9px;border-radius:12px;letter-spacing:0;margin:0 8px 0 0}
+#profilePanel.ready #personSummary{display:inline;font-size:14px}
+#profilePanel.ready #savedDetails{margin-top:14px;padding:12px 0;font-size:14px}
+#profilePanel.ready .tools button{font-size:13px;padding:8px 12px}
 #savedOptions .options{position:static;overflow:visible;max-height:none}
 #sourceForm{padding-top:10px;border-top:1px solid var(--line)}
 #goSettings{margin-top:14px}
+@media(min-width:781px){#goSettings{display:none}}
 #saveOnly{width:100%}
 #personFilter{max-width:240px!important}
 #saveNotice{font-weight:600}

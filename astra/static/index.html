@@ -5,22 +5,32 @@
 <title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/manual.js"></script><script defer src="/assets/tracker.js"></script><script defer src="/assets/app.js"></script>
 </head>
 <body>
-<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Low</span></div></header>
+<header><div class="wrap bar">
+<strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong>
+<nav aria-label="Main">
+<button id="new" aria-current="page">New resume</button>
+<button id="dashboard">Dashboard</button>
+<button id="bulk"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Batch processing</button>
+</nav>
+<span class="model" id="model">GPT-6.2 Astra · Low</span></div></header>
 <main class="wrap">
 <div id="notice" role="status" hidden></div>
 <section id="board" hidden>
-<div class="bar"><div class="eyebrow">GENERATION DASHBOARD</div><button id="backToJobs" hidden>← Back to target jobs</button></div>
-<div class="bar"><h1>Resume queue</h1><button class="primary" id="addBatch">+ New batch</button></div>
-<p class="intro">Close this tab after submission. Standard and Fast jobs need the local server running. Once OpenAI accepts a Batch, you can restart the server later to collect results.</p>
+<button id="backToJobs" hidden>← Back to resume</button>
+<div class="bar"><h1>My resumes</h1><button class="primary" id="addResume">+ New resume</button></div>
+<p class="intro">Track progress, review scores and download your resumes.</p>
 <article class="overview">
-<div class="bar"><label>Candidate <select id="personFilter"><option value="">All candidates</option></select></label><label>Date <select id="dayFilter"><option value="">All dates</option></select></label><label>Batch <select id="batchFilter"><option value="">All batches</option></select></label><span id="sync" role="status"></span></div>
+<div class="bar"><label>Candidate <select id="personFilter"><option value="">All candidates</option></select></label><label>Date <select id="dayFilter"><option value="">All dates</option></select></label><label id="groupFilter" hidden>Show <select id="batchFilter"><option value="">All resumes</option></select></label><span id="sync" role="status"></span></div>
 <div id="metrics"></div>
 <progress id="completion" max="1" value="0" aria-label="Finished jobs"></progress>
-<div class="bar"><span id="totals"></span><small id="capacity"></small></div><small id="average"></small><p id="costTotal"></p><small>Estimated USD from reported usage. Older jobs and incomplete calls may lack pricing. Check OpenAI billing for final charges.</small>
-</article>
-<article class="workers">
-<div class="bar"><strong>Queue controls</strong><div class="tools"><label for="parallel">Parallel jobs</label><input type="number" id="parallel" min="1" max="60" value="4"><button id="setParallel">Apply</button><button id="pause">Pause queue</button></div></div>
-<small id="workerNote"></small><p id="pauseReason" class="warn" hidden></p>
+<div class="bar overviewTotals"><span id="totals"></span><strong id="costTotal"></strong></div>
+<details id="queueSettings" class="workers">
+<summary>Queue controls and usage</summary>
+<div class="bar"><small id="capacity"></small><div class="tools"><label for="parallel">Parallel jobs</label><input type="number" id="parallel" min="1" max="60" value="4"><button id="setParallel">Apply</button><button id="pause">Pause queue</button></div></div>
+<small id="workerNote"></small><small id="average"></small>
+<small>Estimates use reported token usage in USD. Check OpenAI billing for final charges.</small>
+</details>
+<p id="pauseReason" class="warn" hidden></p>
 </article>
 <div class="bar filters">
 <div class="tools"><input type="search" id="search" aria-label="Search jobs" placeholder="Search name, title or client"><select id="stateFilter" aria-label="Job status">
@@ -35,10 +45,10 @@
 <div id="jobList"></div>
 <p class="warn" id="folderWarning" hidden></p><p class="muted">Local export folder <code id="directory"></code></p>
 </section>
-<section id="inputs">
-<div class="eyebrow">01 / NEW BATCH</div>
-<h1>Generate a resume</h1>
-<p class="intro">Select a saved candidate or add a new one. Paste up to 60 job descriptions for that candidate.</p>
+<section id="inputs" data-mode="single">
+<div class="eyebrow" id="editorStep">01 / NEW RESUME</div>
+<h1 id="editorTitle">Generate a resume</h1>
+<p class="intro" id="editorIntro">Choose a candidate and add the job description. Track your score here as the resume is generated.</p>
 <div class="grid setup">
 <div class="candidateColumn">
 <article id="profilePanel">
@@ -119,16 +129,23 @@
 </article>
 <div id="savedOptions"></div>
 </div>
-<article><div class="bar"><h2>Target jobs <small id="countJobs"></small></h2><button id="addJob">+ Add job</button></div>
-<div class="tools importTools"><button id="uploadJobs">Upload job files</button><button id="importCSV">Import CSV</button><a href="/assets/jobs-template.csv" download>CSV template</a></div>
-<small id="postingHint">Paste one posting per job or import multiple files. Check each suggested title and optional hiring client before queuing.</small>
+<article id="jobPanel"><div class="bar"><h2><span id="jobHeading">Target job</span> <small id="countJobs"></small></h2>
+<button id="addJob" hidden>+ Add job</button><button id="nextJob" hidden>+ New resume</button></div>
+<div class="tools importTools"><button id="uploadJobs">Upload job file</button><button id="importCSV" hidden>Import CSV</button><a id="csvTemplate" href="/assets/jobs-template.csv" hidden>CSV template</a></div>
+<small id="postingHint"></small>
 <div id="postings"></div><button id="goSettings" hidden>Continue to generation settings →</button>
+<div id="singleProgress">
 <p id="progressNotice" class="muted" role="status" hidden></p>
-<div id="submittedJobs" aria-label="Submitted jobs"></div>
+<div id="submittedJobs" aria-label="Submitted resumes"></div>
+</div>
+<div id="bulkProgress" hidden>
+<p id="bulkNotice" class="muted" role="status" hidden></p>
+<div id="bulkJobs" aria-label="Batch progress"></div>
+</div>
 </article>
 </div>
 <input type="file" id="resumeFile" accept=".docx,.doc,.pdf,.odt,.rtf,.txt,.md,.markdown" hidden>
-<input type="file" id="jobFiles" accept=".docx,.doc,.pdf,.odt,.rtf,.txt,.md,.markdown" multiple hidden>
+<input type="file" id="jobFiles" accept=".docx,.doc,.pdf,.odt,.rtf,.txt,.md,.markdown" hidden>
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted" hidden>For live generation, set OPENAI_API_KEY in .env and restart. You can still view saved results.</p>
@@ -147,21 +164,23 @@
 <div id="facts"></div>
 <details id="templateDetails"><summary>Preview candidate details</summary><div id="sourcePreview"></div></details>
 </article>
-<article class="options" id="options"><div id="generation"><h2>Generation settings</h2><p id="counts"></p><p id="batchSummary"></p>
-<label for="processing">OpenAI processing</label>
-<select id="processing"><option value="standard">Standard · start now</option><option value="fast">OpenAI Fast · 2× Standard token rates</option><option value="batch">Batch · 50% lower rates, up to 24h</option></select>
+<article class="options" id="options"><div id="generation"><h2 id="settingsTitle">Generation settings</h2><p id="counts"></p><p id="batchSummary" hidden></p>
+<div class="generationChoices">
+<div><label for="processing">OpenAI processing</label>
+<select id="processing"><option value="standard">Standard · start now</option><option value="fast">Fast · 2× token rates</option></select>
+</div>
+<div><label for="effort">Astra reasoning</label>
+<select id="effort"><option value="low">Low · fastest default</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra High · slowest</option></select></div>
+</div>
 <p class="warn" id="fastNotice" hidden>Paid Fast applies to every request in this submission at twice the Standard token rates. It keeps your reasoning setting. Actual speed and access vary. The next submission resets to Standard.</p>
-<p class="warn" id="batchNotice" hidden>Batch is slower and supports one pass. Wait for the provider batch ID before stopping your server.</p>
-<label for="effort">Astra reasoning</label>
-<select id="effort"><option value="low">Low · fastest default</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra High · slowest</option></select>
+<div id="batchNotice" hidden><strong>50% lower rates · Up to 24 hours</strong><br>One pass per resume. Keep Astra running until the dashboard shows an OpenAI batch ID.</div>
 <p id="cost" class="muted"></p>
 </div>
 <div id="approval"><p id="saveNotice"></p>
 <label class="check approval"><input type="checkbox" id="confirm"> I confirm these details and want to save this candidate for future resumes.</label></div>
 <p id="approvalHint" role="status" class="muted"></p>
 <button class="primary" id="saveOnly" hidden disabled>Save candidate profile</button>
-<button class="primary" id="run" disabled>Queue batch →</button>
-<button id="nextJob" hidden>+ Add another job</button>
+<button class="primary" id="run" disabled>Generate resume</button>
 </article></div>
 </section>
 <section id="result" hidden>

@@ -7,7 +7,7 @@ from uuid import uuid4
 from pydantic import Field
 
 from . import candidate
-from .batches import Batch, JobList
+from .batches import Batch, JobList, Posting
 from .model import Strict
 from .manual import ManualProfile
 
@@ -33,6 +33,19 @@ class SaveManual(Approval):
 
 class Generate(JobList):
     revision: Revision
+
+
+class Resume(Strict):
+    """One independent resume. Grouped postings and deferred processing use the bulk route."""
+    revision: Revision
+    request_id: Identifier
+    generated: Literal[True]
+    posting: Posting
+    processing: Literal["standard", "fast"] = "standard"
+    effort: Literal["low", "medium", "high", "xhigh"] = "low"
+
+    def submission(self):
+        return Generate(**self.model_dump(exclude={"posting"}), postings=[self.posting], keep_details=True)
 
 
 class Remove(Strict):

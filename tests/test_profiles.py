@@ -123,6 +123,85 @@ class SavedProfiles(unittest.TestCase):
             for field,value in (("resume","other"),("candidate","other"),("selected",[0]),("calibration",True)):
                 self.assertEqual(c.post(url,json={**generation(saved),field:value}).status_code,422)
 
+    def test_individual_resume_rejects_grouped_or_deferred_requests(self):
+        with self.client() as c:
+            c.post("/queue/settings", json={"paused": True}).raise_for_status()
+            draft = c.post("/queue/profiles/draft", json={"resume": SOURCE}).json()
+            url = "/queue/profiles/" + draft["id"] + "/resume"
+            posting = dict(title="Developer", job="Build APIs")
+            body = dict(revision=draft["revision"], request_id=uuid4().hex, generated=True, posting=posting)
+            self.assertEqual(c.post(url, json=body).status_code, 400)
+            self.save(c)
+            for change in (dict(postings=[posting]), dict(posting=[posting, posting]),
+                           dict(processing="batch"), dict(generated=False), dict(keep_details=False)):
+                with self.subTest(change=change):
+                    self.assertEqual(c.post(url, json={**body, **change}).status_code, 422)
+            self.assertEqual(c.post(url, json=dict(body, revision="0"*64)).status_code, 400)
+            self.assertEqual(c.get("/queue").json()["jobs"], [])
+
+    def test_individual_resumes_are_independent_even_with_identical_postings(self):
+        with self.client() as c:
+            c.post("/queue/settings", json={"paused": True}).raise_for_status()
+            saved = self.save(c)
+            url = "/queue/profiles/" + saved["id"] + "/resume"
+            body = dict(revision=saved["revision"], request_id=uuid4().hex, generated=True,
+                        posting=dict(title="Developer", client="Northwind", job="Build APIs"))
+            receipt = c.post(url, json=body)
+            self.assertEqual(receipt.status_code, 202)
+            self.assertEqual(set(receipt.json()), {"job_id"})
+            self.assertEqual(c.post(url, json=body).json(), receipt.json())
+            first = receipt.json()["job_id"]
+            fast = dict(body, request_id=uuid4().hex, processing="fast", effort="high")
+            second = c.post(url, json=fast).json()["job_id"]
+            self.assertNotEqual(first, second)
+            jobs = {j["id"]: j for j in c.get("/queue").json()["jobs"]}
+            self.assertEqual(set(jobs), {first, second})
+            self.assertNotEqual(jobs[first]["folder"], jobs[second]["folder"])
+            self.assertFalse(any(j["bulk"] for j in jobs.values()))
+            self.assertEqual((jobs[first]["processing"], jobs[first]["effort"]), ("standard", "low"))
+            self.assertEqual((jobs[second]["processing"], jobs[second]["effort"]), ("fast", "high"))
+            for key in (first, second):
+                common = c.get("/queue/jobs/" + key).json()["common"]
+                self.assertTrue(common["keep_details"] and common["improve"])
+            c.post("/queue/jobs/" + first + "/cancel", json={}).raise_for_status()
+            c.post("/queue/jobs/" + first + "/delete", json={"confirmed": True}).raise_for_status()
+        with self.client() as c:
+            remaining, = c.get("/queue").json()["jobs"]
+            self.assertEqual((remaining["id"], remaining["state"], remaining["bulk"]), (second, "queued", False))
+
+    def test_group_filter_keeps_only_multi_job_and_discounted_submissions(self):
+        with self.client() as c:
+            c.post("/queue/settings", json={"paused": True}).raise_for_status()
+            saved = self.save(c)
+            url = "/queue/profiles/" + saved["id"] + "/generate"
+            first, second = c.post(url, json=generation(saved, 2)).json()["job_ids"]
+            discounted, = c.post(url, json=dict(generation(saved), processing="batch")).json()["job_ids"]
+            individual, = c.post(url, json=generation(saved)).json()["job_ids"]
+            c.post("/queue/jobs/" + first + "/delete", json={"confirmed": True}).raise_for_status()
+            group = {j["id"]: j["bulk"] for j in c.get("/queue").json()["jobs"]}
+            self.assertEqual(group, {second: True, discounted: True, individual: False})
+
+    def test_pre_upgrade_history_restores_to_the_right_page(self):
+        with self.client() as c:
+            c.post("/queue/settings", json={"paused": True}).raise_for_status()
+            saved = self.save(c)
+            url = "/queue/profiles/" + saved["id"] + "/generate"
+            individual, = c.post(url, json=generation(saved)).json()["job_ids"]
+            pair = c.post(url, json=generation(saved, 2)).json()["job_ids"]
+            discounted, = c.post(url, json=dict(generation(saved), processing="batch")).json()["job_ids"]
+        db = sqlite3.connect(self.db)
+        with db:
+            for key, raw in db.execute("SELECT id,info FROM jobs").fetchall():
+                info = json.loads(raw)
+                info.pop("bulk", None)
+                db.execute("UPDATE jobs SET info=? WHERE id=?", (json.dumps(info), key))
+        db.close()
+        with self.client() as c:
+            expected = {individual: False, pair[0]: True, pair[1]: True, discounted: True}
+            self.assertEqual({j["id"]: j["bulk"] for j in c.get("/queue").json()["jobs"]}, expected)
+            receipt = c.post("/queue/progress", json={"ids": list(expected), "include_postings": True}).json()
+            self.assertEqual({key: j["bulk"] for key, j in receipt["jobs"].items()}, expected)
+
     def test_inline_progress_tracks_duplicate_titles_by_id_and_restores_postings(self):
         with self.client() as c:
             c.post("/queue/settings", json={"paused": True})

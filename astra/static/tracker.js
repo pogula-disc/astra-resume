@@ -2,15 +2,19 @@
 
 // Submitted postings are read-only and live outside the list of billable drafts.
 // Only job IDs survive a tab refresh. Candidate information stays on the server.
-function jobTracker({request, openJob, visible, onChange, clock}) {
-  const host=document.getElementById("submittedJobs");
-  const notice=document.getElementById("progressNotice");
-  const storageKey="astra.jobs";
+function jobTracker({request, openJob, visible, onChange, clock, bulk}) {
+  const host=document.getElementById(bulk?"bulkJobs":"submittedJobs");
+  const notice=document.getElementById(bulk?"bulkNotice":"progressNotice");
+  const storageKey=bulk?"astra.bulk.jobs":"astra.single.jobs";
   const rows=new Map();
+  const legacy=new Set();
   let ids=[], syncing=false, revision=0, retry=false;
   try {
-    const stored=JSON.parse(sessionStorage.getItem(storageKey));
+    // Older tabs used one list for every submission. Split it on the first restore.
+    const current=sessionStorage.getItem(storageKey);
+    const stored=JSON.parse(current??sessionStorage.getItem("astra.jobs"));
     if(Array.isArray(stored))ids=stored.filter(id=>typeof id==="string"&&/^[a-f0-9]{32}$/.test(id)).slice(0,60);
+    if(current===null)ids.forEach(id=>legacy.add(id));
   }catch { /* Storage can be disabled in private browsing. */ }
 
   function remember(){
@@ -43,7 +47,7 @@ function jobTracker({request, openJob, visible, onChange, clock}) {
     stats.className="progressStats";
     stats.append(draft,timer);
     badge.append(label,stats);
-    badge.onclick=()=>openJob(job.batch,id);
+    badge.onclick=()=>openJob(bulk?job.batch:"",id);
     row.append(details,badge);
     const entry={row,badge,label,draft,timer,title:job.title};
     rows.set(id,entry);
@@ -104,7 +108,8 @@ function jobTracker({request, openJob, visible, onChange, clock}) {
       const {jobs,paused}=await request("/queue/progress",{ids,include_postings:restore});
       if(start!==revision)return;
       const removed=ids.some(id=>!jobs[id]);
-      ids=ids.filter(id=>jobs[id]);
+      ids=ids.filter(id=>jobs[id]&&(!legacy.has(id)||jobs[id].bulk===bulk));
+      legacy.clear();
       for(const id of ids)update(rows.get(id)||makeRow(id,jobs[id]),jobs[id],paused);
       if(restore||removed)reconcile();
       retry=false;
@@ -121,7 +126,7 @@ function jobTracker({request, openJob, visible, onChange, clock}) {
   }
   function submitted(data, postings, candidate){
     revision++;
-    const fresh=data.job_ids;
+    const fresh=bulk?data.job_ids:[data.job_id];
     // Keep active jobs visible as new work arrives. All results remain on the dashboard.
     const prior=ids.filter(id=>!fresh.includes(id));
     ids=[...fresh,...prior.filter(id=>rows.get(id)?.active),...prior.filter(id=>!rows.get(id)?.active)].slice(0,60);
