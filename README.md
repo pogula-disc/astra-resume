@@ -98,7 +98,13 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 4. Add school, degree, field of study, location and dates. Use **+ Add education** for additional entries.
 5. Choose **Review and save profile**, check the details, confirm and select **Save candidate profile**. This works locally without a job description, resume or API key.
 
-**Import resume** is optional. Upload a DOCX, text PDF, TXT or Markdown file, or paste resume text. Select **Enter manually** to edit the extracted contact details, profile, roles and education. From candidate confirmation, select **Edit fields** to open the same form. Check the dates and locations before saving. When you save through the form, any job title left in a field stays fixed. Clear a title to let Astra choose it.
+### Import a resume
+
+Select **Import resume** and drop one file onto the upload area, choose **browse files**, or paste the text. You can also drop a file directly onto the open **Enter manually** form. Astra asks before replacing unsaved candidate edits.
+
+Files can be up to 5 MB. Astra reads DOCX, Word 97–2003 DOC, RTF, OpenDocument text (ODT), TXT, Markdown (`.md` or `.markdown`) and unlocked PDFs with selectable text on every page (up to 30 pages). For image-only scans, use text recognition first or paste the text. Import runs locally without a model request.
+
+Select **Enter manually** to edit the extracted contact details, profile, roles and education. From candidate confirmation, select **Edit fields** to open the same form. Check dates and locations before saving. When you save through the form, any job title left in a field stays fixed. Clear a title to let Astra choose it.
 
 ### Manage profiles
 

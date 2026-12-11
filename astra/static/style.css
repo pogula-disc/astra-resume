@@ -193,6 +193,16 @@ dialog .actions{margin-bottom:0}
 .entryModes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#edf3f1;border-radius:11px;margin:8px 0 16px}
 .entryModes button{padding:10px 5px;background:transparent;border:1px solid transparent;color:var(--dim)}
 .entryModes button[aria-pressed=true]{background:white;border-color:#ccddd7;color:#075d51;box-shadow:0 2px 5px #152c3510}
+#uploadResume{width:100%;display:grid;justify-items:center;gap:7px;padding:22px 12px;background:#f7fbf9;border:2px dashed #a2c3bb;border-radius:12px;font-size:16px;line-height:1.45}
+#uploadResume svg{color:var(--green);margin-bottom:4px}
+#uploadResume .browse{color:var(--green);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+#resumePrompt{text-wrap:balance}
+#uploadResume small{font-size:13px;font-weight:400}
+#uploadResume:hover,#sourceForm.dragging #uploadResume,#sourceForm.dragging #importMode{background:#e4f6ef;border-color:var(--green);color:#075d51}
+#sourceForm.dragging{outline:2px solid var(--green);outline-offset:6px;border-radius:10px}
+#importForm .field{margin:16px 0 6px}
+#resume{min-height:146px;margin:0}
+#detected:empty{margin:0}
 #sourceForm h3{margin:4px 0;color:#143b39;letter-spacing:-.25px;font-size:17px}
 .candidateFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:10px}
 .candidateFields .wide{grid-column:1/-1}

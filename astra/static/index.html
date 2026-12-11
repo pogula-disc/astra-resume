@@ -102,10 +102,16 @@
 </fieldset>
 </template>
 <div id="importForm" hidden>
-<div class="bar"><h3><label for="resume">Source resume</label></h3><button id="uploadResume">Upload file</button></div>
-<textarea id="resume" maxlength="80000" placeholder="Paste a resume or upload a file to extract candidate details."></textarea>
-<small>DOCX, text PDF, TXT or Markdown · 5 MB per file</small>
-<p id="detected" role="status" class="muted">Upload or paste a source resume.</p>
+<button type="button" id="uploadResume" aria-labelledby="resumePrompt" aria-describedby="resumeFormats">
+<svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+</svg>
+<span id="resumePrompt">Drop your resume here or <span class="browse">browse files</span></span>
+<small id="resumeFormats">DOCX, DOC, text PDF, ODT, RTF, TXT or Markdown · 5 MB max</small>
+</button>
+<label class="field" for="resume">Resume text</label>
+<textarea id="resume" maxlength="80000" placeholder="You can also paste your resume here."></textarea>
+<p id="detected" role="status" class="muted"></p>
 </div>
 <div class="tools candidateActions"><button class="primary" id="reviewOnly">Review and save profile</button><button id="cancelEdit" hidden>Cancel edit</button></div>
 </div>
@@ -121,8 +127,8 @@
 <div id="submittedJobs" aria-label="Submitted jobs"></div>
 </article>
 </div>
-<input type="file" id="resumeFile" accept=".txt,.md,.pdf,.docx" hidden>
-<input type="file" id="jobFiles" accept=".txt,.md,.pdf,.docx" multiple hidden>
+<input type="file" id="resumeFile" accept=".docx,.doc,.pdf,.odt,.rtf,.txt,.md,.markdown" hidden>
+<input type="file" id="jobFiles" accept=".docx,.doc,.pdf,.odt,.rtf,.txt,.md,.markdown" multiple hidden>
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
 <p id="key" class="muted" hidden>For live generation, set OPENAI_API_KEY in .env and restart. You can still view saved results.</p>

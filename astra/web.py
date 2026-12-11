@@ -110,7 +110,8 @@ def settings():
 
 @app.post("/import/{ext}")
 async def upload(ext: str, request: Request):
-    return {"text": files.extract("upload." + ext, await request.body())}
+    data = await request.body()
+    return {"text": await asyncio.to_thread(files.extract, "upload." + ext, data)}
 
 
 @app.post("/inspect")

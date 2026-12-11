@@ -77,7 +77,7 @@ $("resume").oninput = () => {
   stopDetection();
   const version=detection;
   const source=$("resume").value;
-  $("detected").textContent=source.trim()?"Reading candidate details locally…":"Upload or paste a source resume.";
+  $("detected").textContent=source.trim()?"Reading candidate details locally…":"";
   if (!source.trim()){
     if(!manual.dirty())fillManual(person?.manual?person:null,"");
     return;
@@ -176,20 +176,78 @@ function importJobs(rows) {
   rows.forEach((row,i)=>addCard(row,i===0));
 }
 async function read(file) {
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (!["pdf","docx","txt","md"].includes(ext)) throw new Error("Use DOCX, PDF, TXT or Markdown.");
-  return (await request("/import/"+ext,file)).text;
+  const ext=file.name.toLowerCase().match(/\.[a-z0-9]+$/)?.[0];
+  if(!$("resumeFile").accept.split(",").includes(ext)){
+    throw new Error("Choose a DOCX, DOC, text PDF, ODT, RTF, TXT or Markdown file.");
+  }
+  if(!file.size)throw new Error("This file is empty. Choose a document with readable text.");
+  if(file.size>5*1024*1024)throw new Error("Choose a file of 5 MB or less.");
+  return (await request("/import/"+ext.slice(1),file)).text;
 }
 for (const [trigger,input] of [["uploadResume","resumeFile"],["uploadJobs","jobFiles"],["importCSV","csvFile"]]) {
   $(trigger).onclick = () => {$(input).value="";$(input).click();};
 }
-$("resumeFile").onchange = () => task(async()=>{
-  if (!$("resumeFile").files.length) return;
-  const source=await read($("resumeFile").files[0]);
-  if(editing){
-    $("resume").value=source;
-    $("resume").oninput();
-  }else await storeDraft(source);
+function importResume(files){
+  return task(async()=>{
+    if(files.length!==1)throw new Error("Choose one resume file at a time for this candidate.");
+    const source=await read(files[0]);
+    if(changedCandidate()&&!confirm("Replace your unsaved candidate edits with this resume?"))return;
+    const stayManual=manualMode;
+    let data;
+    if(editing){
+      data=await request("/candidate",{resume:source});
+      stopDetection();
+      $("resume").value=data.source;
+      fillManual(data,$("resume").value);
+    }else{
+      data=await storeDraft(source);
+    }
+    if(!reusable()){
+      entryMode(stayManual);
+      drawPerson();
+      showDetected(data);
+    }
+    return "Imported "+files[0].name+" · "+(data.name||"Name not detected");
+  },"Reading resume locally…");
+}
+$("resumeFile").onchange=()=>{
+  if($("resumeFile").files.length)importResume(Array.from($("resumeFile").files));
+};
+
+// Only file drags belong to the importer. Keep ordinary text drops in the editors.
+const dropArea=$("sourceForm");
+function fileDrag(event){
+  return Array.from(event.dataTransfer?.types||[]).includes("Files");
+}
+function overResume(event){
+  return !busy&&view==="inputs"&&!dropArea.hidden&&dropArea.contains(event.target);
+}
+function highlightDrop(event){
+  if(!fileDrag(event))return;
+  event.preventDefault();
+  const accepted=overResume(event);
+  event.dataTransfer.dropEffect=accepted?"copy":"none";
+  dropArea.classList.toggle("dragging",accepted);
+}
+const clearDrop=()=>dropArea.classList.remove("dragging");
+document.addEventListener("dragenter",highlightDrop);
+document.addEventListener("dragover",highlightDrop);
+dropArea.addEventListener("dragleave",event=>{
+  if(!dropArea.contains(event.relatedTarget))clearDrop();
+});
+document.addEventListener("dragend",clearDrop);
+document.addEventListener("drop",event=>{
+  clearDrop();
+  if(!fileDrag(event))return;
+  // Never let a missed drop navigate away from the current batch.
+  event.preventDefault();
+  if(!overResume(event))return;
+  const transfer=event.dataTransfer;
+  if(Array.from(transfer.items||[]).some(item=>item.webkitGetAsEntry?.()?.isDirectory)){
+    message("Choose a resume file instead of a folder.");
+    return;
+  }
+  importResume(Array.from(transfer.files));
 });
 $("jobFiles").onchange = () => task(async()=>{
   const files = Array.from($("jobFiles").files);
@@ -211,7 +269,7 @@ let manualMode=true, manualSource="";
 const importText=data=>(data?.manual?data.import_source||"":data?.source||"").replace(/\r\n?/g,"\n");
 function showDetected(data){
   $("detected").textContent=(data.name||"Name not detected")+" · "+
-    data.roles.length+" roles detected. Select Enter manually to edit the fields.";
+    data.roles.length+(data.roles.length===1?" role":" roles")+" detected. Select Enter manually to edit the fields.";
 }
 function fillManual(data,source){
   if(person?.manual&&source===importText(person))data=person;
@@ -306,7 +364,7 @@ function setPerson(data,create=false) {
   $("corrections").value="";
   $("facts").replaceChildren();
   $("sourcePreview").replaceChildren();
-  $("detected").textContent=manualSource?(data.name||"Candidate")+" · Select Enter manually to edit the extracted fields.":"Upload or paste a source resume.";
+  $("detected").textContent=manualSource?(data.name||"Candidate")+" · Select Enter manually to edit the extracted fields.":"";
   drawPerson();
 }
 async function choosePerson(id,create=false) {
@@ -342,7 +400,6 @@ $("removePerson").onclick=()=>task(async()=>{
 });
 $("goSettings").onclick=()=>$("options").scrollIntoView({block:"start"});
 async function storeDraft(source) {
-  if(manual.dirty()&&!confirm("Replace the unsaved manual details with this resume?"))return null;
   const data=await request("/queue/profiles/draft",{resume:source});
   await refreshPeople();
   setPerson(data);
@@ -351,7 +408,7 @@ async function storeDraft(source) {
 async function reviewSource(only) {
   stopDetection();
   const source=$("resume").value;
-  if(!manualMode&&person&&manual.dirty()&&!confirm("Review the imported text instead? Saving it will replace your manual edits."))return;
+  if(!manualMode&&manual.dirty()&&!confirm("Review the imported text instead? This will replace your manual edits."))return;
   const data=manualMode?await request("/candidate/manual",manual.read()):
     person?await request("/candidate",{resume:source}):await storeDraft(source);
   if(!data||reusable())return;

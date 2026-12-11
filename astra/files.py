@@ -4,6 +4,8 @@ from pathlib import Path
 from zipfile import ZipFile
 from xml.sax.saxutils import escape
 import re
+import subprocess
+import sys
 
 from docx import Document
 from docx.oxml import OxmlElement
@@ -21,6 +23,11 @@ from .candidate import LINKEDIN, POSITION, candidate_name, section_key
 from .layout import CLIENT, ROLE, DATE, LOOKUP, RESP, TITLE, BULLET, heading
 
 LIMIT = 5 * 1024 * 1024
+OFFICE_TYPES = {
+    "doc": "application/msword",
+    "odt": "application/vnd.oasis.opendocument.text",
+    "rtf": "application/rtf",
+}
 
 
 def word_lines(container):
@@ -44,10 +51,17 @@ def word_lines(container):
         yield line
 
 
-def word_text(data):
+def check_archive(data, kind):
     with ZipFile(BytesIO(data)) as z:
         if sum(i.file_size for i in z.infolist()) > 30_000_000 or len(z.infolist()) > 1000:
-            raise ValueError("Oversized Word document.")
+            raise ValueError("Oversized document. Paste the resume text instead.")
+        if kind == "odt" and ("content.xml" not in z.namelist() or
+                              z.read("mimetype").strip() != OFFICE_TYPES[kind].encode()):
+            raise ValueError("Use a valid OpenDocument text file.")
+
+
+def word_text(data):
+    check_archive(data, "docx")
     doc = Document(BytesIO(data))
     if doc.element.xpath(".//w:txbxContent|.//w:ins|.//w:del"):
         raise ValueError("Resolve tracked edits and convert text boxes to paragraphs, or paste the text.")
@@ -59,6 +73,34 @@ def word_text(data):
                 if not part.is_linked_to_previous:
                     target.extend(word_lines(part))
     return "\n".join([*headers, *word_lines(doc), *footers])
+
+
+def office_text(data, kind):
+    # Some older Word exports use RTF with a .doc extension.
+    rich_text = data.lstrip().startswith(b"{\\rtf")
+    if kind == "doc" and rich_text:
+        kind = "rtf"
+    if kind == "rtf" and not rich_text:
+        raise ValueError("Use a valid RTF document or paste its text.")
+    if kind == "doc" and not data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        raise ValueError("Use a Word 97–2003 DOC file or save it as DOCX.")
+    if kind == "odt":
+        check_archive(data, kind)
+    try:
+        # Keep these parsers off the normal DOCX/PDF import and startup paths.
+        from kreuzberg import ExtractionConfig, extract_bytes_sync
+    except ImportError:
+        # Intel Macs have a built-in converter and no compatible wheel.
+        if sys.platform != "darwin":
+            raise ValueError("Install the updated requirements and restart Astra to read this file type.") from None
+        output = subprocess.run(
+            ["/usr/bin/textutil", "-convert", "txt", "-format", kind, "-encoding", "UTF-8",
+             "-noload", "-stdin", "-stdout"],
+            input=data, capture_output=True, check=True, timeout=12)
+        return output.stdout.decode("utf-8-sig")
+    config = ExtractionConfig(use_cache=False, disable_ocr=True, enable_quality_processing=False,
+                              extraction_timeout_secs=12)
+    return extract_bytes_sync(data, OFFICE_TYPES[kind], config=config).content
 
 
 def pdf_text(doc):
@@ -89,20 +131,22 @@ def pdf_text(doc):
 
 def extract(name, data):
     if len(data) > LIMIT:
-        raise ValueError("Choose a file under 5 MB.")
+        raise ValueError("Choose a file of 5 MB or less.")
     try:
         match Path(name).suffix.lower():
-            case ".txt" | ".md":
-                text = data.decode("utf-8-sig")
+            case ".txt" | ".md" | ".markdown":
+                text = data.decode("utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig")
             case ".docx":
                 text = word_text(data)
+            case (".doc" | ".odt" | ".rtf") as ext:
+                text = office_text(data, ext[1:])
             case ".pdf":
                 doc = PdfReader(BytesIO(data))
                 if doc.is_encrypted or len(doc.pages) > 30:
                     raise ValueError("Use an unlocked PDF of at most 30 pages.")
                 text = pdf_text(doc)
             case _:
-                raise ValueError("Choose a DOCX, text PDF, UTF-8 TXT or Markdown file.")
+                raise ValueError("Choose a DOCX, DOC, text PDF, ODT, RTF, TXT or Markdown file.")
     except ValueError as exc:
         if type(exc) is ValueError:
             raise
