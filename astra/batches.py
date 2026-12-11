@@ -33,8 +33,11 @@ class Generation(Strict):
         if self.fictional:
             if self.match or self.hybrid or self.simulation or self.refine:
                 raise ValueError("Refresh the dashboard to use the resume generator.")
-            if self.improve and getattr(self, "processing", None) == "batch":
-                raise ValueError("Batch supports one pass. Disable the optional correction.")
+            batch = getattr(self, "processing", None) == "batch"
+            if "improve" not in self.model_fields_set:
+                self.improve = not batch
+            if self.improve and batch:
+                raise ValueError("Batch supports one pass. Omit improve or set it to false.")
             if "effort" not in self.model_fields_set:
                 self.effort = "low"
             self.single = True

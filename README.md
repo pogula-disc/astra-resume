@@ -8,18 +8,17 @@ Generate software engineering resumes from **one to 60 job descriptions**. Astra
 
 1. Open **New batch**. Leave **Keep fixed details from a candidate profile** off. No upload, saved candidate or confirmation is needed.
 2. Paste the full job posting, check its title and optionally enter the hiring client for the filename. Use **+ Add job**, file import or CSV for more postings.
-3. Keep **Standard**, **Low** reasoning and the extra request unchecked. Click **Generate**. The five previous workflow choices have been consolidated.
+3. Keep **Standard** processing and **Low** reasoning. Click **Generate**. Astra automatically corrects fixable gaps or invalid output once.
 4. Once your jobs appear on the dashboard you can close the tab. Keep the server running for Standard and Fast. On macOS, `caffeinate -i python -m astra` helps prevent idle sleep.
 5. Open a resume directly in the browser, download Word or PDF, or select **Review** for the scores, deductions and report.
 
 | Setting | Requests per posting | Purpose |
 | --- | ---: | --- |
-| Default | 1 | GPT-6.2 Astra writes, checks and self-scores in one response. |
-| Allow one more request | 1–2 | If fixable deductions remain or validation fails, make one targeted correction attempt. Keep the strongest valid result. |
-| Paid Fast processing | 1–2 | Request the paid priority tier. Access and actual speed vary. |
+| Standard (default) | 1–2 | GPT-6.2 Astra writes and self-scores the resume. One automatic correction is available when needed. |
+| Paid Fast processing | 1–2 | Apply the same correction rules using the selected priority tier. Access and speed vary. |
 | Discounted Batch | 1 | Submit asynchronously for lower rates when turnaround can take up to 24 hours. |
 
-Extra High remains available in the reasoning selector. It can take longer. At the default settings, 60 postings use 60 requests. Enabling the second pass allows up to 120. Estimated costs depend on token usage. See [API pricing](https://openai.com/api/pricing/) before large runs.
+Extra High remains available in the reasoning selector. It can take longer. With the default settings, 60 postings can use 60–120 paid requests. The second request includes feedback and can use a different number of tokens. Estimated costs depend on token usage. See [API pricing](https://openai.com/api/pricing/) before large runs.
 
 ## What gets generated
 
@@ -31,13 +30,21 @@ Select **+ New candidate** to enter details manually. To reuse a candidate, enab
 
 ## If a request finished but validation failed
 
-For a failed job, choose **Rerun**. To limit the new attempt to one request, use Standard, Low reasoning and leave the additional request unchecked. If you used a saved profile, check that **Keep this job’s original contact, Profile, clients, dates and education** is selected. Both rerun and retry can incur charges.
+For a failed job, choose **Rerun**. Reruns default to Standard processing and Low reasoning with up to two paid requests. Discounted Batch uses one request per posting. If you used a saved profile, check that **Keep this job’s original contact, Profile, clients, dates and education** is selected. Both rerun and retry can incur charges.
 
 The app accepts search metrics such as NDCG@10 and Recall@K, preserves leading decimals and normalizes common spacing issues locally. A rejected field is identified by section and position without quoting its contents. If a usable role remains, the app can save a partial draft and explain omissions in the report. It withholds the score when the exported text differs materially from the scored version. Jobs can still fail when no usable responsibilities remain or roles cannot be matched safely to fixed clients.
 
 Older failed jobs that only recorded a generic error lack the discarded response. Updating the app does not recover that response.
 
 ## Scores and limits
+
+Standard and Fast apply the same rules to new jobs and reruns. Both calls use the selected model, reasoning level and processing tier.
+
+- A valid 100 or a result with only unfixable deductions finishes after one call.
+- A fixable deduction or a completed response that fails resume or score validation triggers one correction. No third call is made.
+- A refusal, timeout, connection failure or API error stops the attempt. If a valid first draft exists, Astra keeps it.
+- Expand **Details** to see the time, estimated cost and available score for each pass. **Saved draft** marks the retained version. **Review** shows the three score dimensions.
+- Jobs queued before this update and **Retry same settings** preserve their original request limit. The default parallelism stays at four. Existing custom limits stay in effect.
 
 Astra targets 100 on Machine, Recruiter and Engineering. It reports its own deductions for the generated text. Python subtracts the named points and takes the lowest of the three dimensions. For example, 100, 96 and 89 yield 89. There is no independent reviewer or original resume score. A second pass cannot raise the score for unchanged text. An interrupted correction can leave the first draft available. If no score can be validated for a usable draft, the app marks it unscored. If no usable text was returned, retry the job.
 
@@ -149,7 +156,7 @@ The app binds to loopback for a single local user. Profiles, optional source sna
 Local generation routes require the `X-Astra: 1` header and explicit `"generated": true`. The previous API spelling remains supported. The old scoring code remains for compatibility with historical records and in-flight provider results.
 
 - `POST /queue/generate` takes a unique 32-character lowercase hexadecimal `request_id`, `generated` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges.
-- Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (default false, unavailable with Batch).
+- Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (defaults to true for Standard and Fast, false for Batch). API clients can explicitly send `improve: false` for a single request. Batch rejects `improve: true`.
 - `POST /candidate/manual` previews structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`.
 - `POST /queue/profiles/{key}/generate` adds a confirmed profile revision. This explicitly selects fixed details.
 - `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, optional settings and optional `keep_details`.

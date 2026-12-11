@@ -435,8 +435,12 @@ const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
 const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
 const effortNames={low:"Low",medium:"Medium",high:"High",xhigh:"Extra High"};
 const rateFactor={standard:1,fast:2,batch:0.5};
-function options(processing,effort,improve){
-  return {generated:true,processing,effort,improve:processing!=="batch"&&improve};
+function options(processing,effort){
+  return {generated:true,processing,effort,improve:processing!=="batch"};
+}
+function requestSummary(o,n){
+  if(!o.improve)return n+" paid Batch request"+(n===1?"":"s")+" · one per resume.";
+  return n+"–"+(2*n)+" paid requests. Astra makes a second call only for fixable gaps or invalid output.";
 }
 function estimate(o,n){
   const rate=rates["gpt-6.2-astra"];
@@ -448,24 +452,22 @@ function settings(){
   const tier=$("processing").value, batch=tier==="batch", fast=tier==="fast";
   $("fastNotice").hidden=!fast;
   $("batchNotice").hidden=!batch;
-  $("improvePass").disabled=batch;
-  if(batch)$("improvePass").checked=false;
-  const o=options(tier,$("effort").value,$("improvePass").checked),items=postings(),n=items.length;
+  const o=options(tier,$("effort").value),n=postings().length;
   $("counts").textContent=standalone()?"Job description only · Alex Morgan":scopeText()+" Clients, dates and education are sent with the posting.";
   $("model").textContent="GPT-6.2 Astra · "+effortNames[o.effort];
-  $("cost").textContent=(o.improve?"Up to "+(2*n):n)+" paid request"+(n===1&&!o.improve?"":"s")+" across this submission.";
+  $("cost").textContent=requestSummary(o,n);
   $("illustration").textContent=estimate(o,n);
   $("batchSummary").textContent=n+(n===1?" posting":" postings")+" · "+tierNames[tier];
   $("run").textContent="Generate "+n+" "+(n===1?"resume":"resumes")+(fast?" · paid Fast":"");
 }
-for(const id of ["processing","effort","improvePass"])$(id).onchange=settings;
+for(const id of ["processing","effort"])$(id).onchange=settings;
 for(const id of ["inputCount","outputCount"])$(id).oninput=settings;
 $("back").onclick=()=>{message("");screen("inputs");};
 $("run").onclick=()=>task(async()=>{
   validateJobs();
   const free=standalone();
   if(!free&&!reusable())await savePerson();
-  const body={postings:postings(),...options($("processing").value,$("effort").value,$("improvePass").checked)};
+  const body={postings:postings(),...options($("processing").value,$("effort").value)};
   if(!free)body.revision=person.revision;
   const url=free?"/queue/generate":"/queue/profiles/"+person.id+"/generate";
   const signature=JSON.stringify([url,body]);
@@ -548,7 +550,7 @@ async function action(j,verb) {
     const settings=[effortNames[j.effort],tierNames[j.processing]].filter(Boolean).join(" · ");
     const paid=j.processing==="fast"?" Paid Fast uses twice the Standard token rates.":"";
     if(!confirm("Retry with the same settings ("+settings+")? This starts a new billable attempt."+paid+
-                " Choose Rerun instead to change reasoning or limit the number of requests."))return;
+                " Choose Rerun to change processing or reasoning."))return;
   }
   await request("/queue/jobs/"+j.id+"/"+verb,{});
   await poll();
@@ -676,18 +678,15 @@ for(const [dest,source] of [["rerunEffort","effort"],["rerunProcessing","process
   $(dest).replaceChildren(...Array.from($(source).options,o=>o.cloneNode(true)));
   $(dest).onchange=updateRerun;
 }
-$("rerunImprove").onchange=updateRerun;
 function rerunOptions(){
-  return {...options($("rerunProcessing").value,$("rerunEffort").value,$("rerunImprove").checked),
+  return {...options($("rerunProcessing").value,$("rerunEffort").value),
           keep_details:$("rerunKeep").checked};
 }
 function updateRerun(){
-  const o=rerunOptions(), fast=o.processing==="fast", batch=o.processing==="batch";
-  $("rerunImprove").disabled=batch;
-  if(batch)$("rerunImprove").checked=false;
+  const o=rerunOptions(), fast=o.processing==="fast";
   $("rerunFastNotice").hidden=!fast;
   $("startRerun").textContent=fast?"Generate resume · paid Fast":"Generate resume";
-  $("rerunCost").textContent=o.improve?"Up to two requests with self-scoring.":"One request with self-scoring.";
+  $("rerunCost").textContent=requestSummary(o,1);
   $("rerunEstimate").textContent=estimate(o,1);
 }
 function askRerun(j){
@@ -695,7 +694,6 @@ function askRerun(j){
   $("rerunName").textContent=describe(j);
   $("rerunEffort").value="low";
   $("rerunProcessing").value="standard";
-  $("rerunImprove").checked=false;
   $("rerunKeepLabel").hidden=Boolean(j.generated&&!j.keep_details);
   $("rerunKeep").checked=Boolean(j.keep_details);
   dialogError("rerunError",null);
@@ -746,6 +744,9 @@ function timingDetails(j){
     line.append(elapsedLabel(t.started,t.ended||j.ended));
     panel.append(line);
     const facts=[];
+    if(t.score!=null)facts.push("Self-score "+t.score+"/100");
+    else if("score" in t)facts.push("No separate score");
+    if(t.saved)facts.push("Saved draft");
     if(t.model)facts.push(t.model+" · "+(effortNames[t.effort]||""));
     if(t.usd!=null)facts.push("Est. "+usd(t.usd));
     if(t.first_text!=null)facts.push("First text after "+clock(t.first_text-t.started));
@@ -766,7 +767,7 @@ function jobCard(j) {
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
   status.append(el("span",state,"pill "+(issue(j)?"issue":j.state)),el("span",j.phase,"phase"));
   if(j.state==="failed"&&j.phase?.includes("A generated field was empty, invalid or contained contact information.")){
-    status.append(el("small","This older run did not save the rejected text or field name. Rerun starts a new paid attempt and defaults to one request with Low reasoning."));
+    status.append(el("small","This older run did not save the rejected text or field name. Rerun starts a new paid attempt with Low reasoning by default."));
   }
   if(j.state==="running"){
     const active=j.timings?.at(-1);
@@ -975,8 +976,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view==="b
 cardsReady=true;drawPerson();
 request("/settings").then(s=>{
   rates=s.rates||{};settings();
-  $("key").textContent=s.configured?"API key configured. Import and candidate confirmation are local.":
-    "For live generation, set OPENAI_API_KEY in .env and restart. You can still view saved results.";
+  $("key").hidden=s.configured;
 }).catch(e=>message(e.message));
 poll();
 

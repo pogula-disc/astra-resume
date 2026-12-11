@@ -116,7 +116,7 @@ class Validation(unittest.TestCase):
 
 
 class Recovery(unittest.IsolatedAsyncioTestCase):
-    async def test_failed_job_reruns_once_with_fixed_details_and_downloads(self):
+    async def test_failed_job_reruns_with_automatic_correction_and_downloads(self):
         q = Queue(self.enterContext(tempfile.TemporaryDirectory()))
         self.addAsyncCleanup(q.close)
         efforts = []
@@ -136,11 +136,13 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(old["state"], "failed")
             q.rerun(old["id"], Rerun(request_id=uuid4().hex, generated=True, keep_details=True))
             await until(lambda: not q.tasks)
-        self.assertEqual(efforts, ["xhigh", "xhigh", "low"])
+        self.assertEqual(efforts, ["xhigh", "xhigh", "low", "low"])
         new, original = q.dashboard()["jobs"]
         self.assertEqual(original["state"], "failed")
         self.assertEqual(new["state"], "done")
         self.assertEqual(new["score"], 95)
+        self.assertEqual([t["saved"] for t in new["timings"]], [True, False])
+        self.assertEqual([t["score"] for t in new["timings"]], [95, None])
         text = q.file(new["id"], "txt").read_text()
         self.assertIn("alex@example.org", text)
         self.assertIn(METRICS, text)

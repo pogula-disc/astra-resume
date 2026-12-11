@@ -138,9 +138,11 @@ class ManualGeneration(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first["state"], "done")
             self.q.rerun(first["id"], Rerun(request_id=uuid4().hex, generated=True, keep_details=True))
             await until(lambda: not self.q.tasks)
-        self.assertEqual(len(calls), 2)
-        for data in calls:
-            self.check_payload(data)
+        self.assertEqual(len(calls), 4)
+        for first, second in ((calls[0], calls[1]), (calls[2], calls[3])):
+            self.check_payload(first)
+            self.assertEqual({k:v for k,v in second.items() if k != "previous_test"}, first)
+            self.assertEqual(second["previous_test"], answer(first).model_dump())
         for job in self.q.dashboard()["jobs"]:
             self.check_resume(self.q.file(job["id"], "txt").read_text())
             self.assertIn("docx", job["formats"])

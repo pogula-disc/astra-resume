@@ -9,6 +9,7 @@ import httpx
 
 from astra import pricing, progress
 from astra.batches import Batch, Rerun
+from astra.fictional import example_answer
 from astra.model import compact_versions
 from astra.queue import Queue
 from astra.remote import request_line
@@ -93,6 +94,37 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(job["queued_at"], job["started"])
         self.assertEqual(json.loads(self.requests[2]["input"])["retained"][0]["id"],
                          fixes().fixes.edits[0].id)
+
+    async def test_fast_correction_keeps_selected_reasoning_and_stronger_first_draft(self):
+        second = example_answer()
+        second.summary = "Different wording."
+        second.review.deductions[0].points = 20
+        self.replies = [("fast", example_answer()), ("fast", second)]
+        self.queue.submit(Batch(**payload(), generated=True, processing="fast", effort="medium"))
+        await until(lambda: not self.queue.tasks)
+        row, = self.queue.dashboard()["jobs"]
+        self.assertEqual((row["score"], row["calls"], row["maximum"]), (95, 2, 2))
+        self.assertEqual([r["service_tier"] for r in self.requests], ["fast"] * 2)
+        self.assertEqual([r["reasoning"]["effort"] for r in self.requests], ["medium"] * 2)
+        self.assertEqual([(t["score"], t["saved"]) for t in row["timings"]], [(95, True), (80, False)])
+        self.assertEqual(sum(t["usd"] for t in row["timings"]), row["usd"])
+        self.assertIn(example_answer().summary, self.queue.file(row["id"], "txt").read_text())
+
+    async def test_legacy_queued_job_keeps_one_call_on_upgrade(self):
+        self.queue.closing = True
+        self.queue.submit(Batch(**payload(), generated=True, improve=False))
+        item, = self.queue.dashboard()["jobs"]
+        common = json.loads(self.queue.row(item["id"])["common"])
+        common.pop("improve")
+        with self.queue.db:
+            self.queue.db.execute("UPDATE batches SET common=? WHERE id=?", (json.dumps(common), item["batch"]))
+        self.replies = [("default", example_answer())]
+        self.queue.closing = False
+        self.queue.pump()
+        await until(lambda: not self.queue.tasks)
+        row, = self.queue.dashboard()["jobs"]
+        self.assertEqual((row["state"], row["calls"], row["maximum"]), ("done", 1, 1))
+        self.assertEqual(len(self.requests), 1)
 
     async def test_default_and_low_rerun_remain_standard(self):
         self.replies = [("default", r) for r in (rewrite(), fixes(), verified())] * 2

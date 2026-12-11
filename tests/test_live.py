@@ -99,8 +99,10 @@ class Live(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text[:100])
         return calls, [json.loads(line) for line in response.iter_lines()]
 
-    def test_single_stream(self):
-        calls, events = self.post([httpx.Response(200, content=b"".join(frames(example_answer())))])
+    def test_single_stream_for_unfixable_gap(self):
+        answer = example_answer()
+        answer.review.deductions[0].closure = "structural"
+        calls, events = self.post([httpx.Response(200, content=b"".join(frames(answer)))])
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0]["stream"])
         self.assertFalse(calls[0]["store"])
@@ -116,15 +118,44 @@ class Live(unittest.TestCase):
         revised.roles[0].bullets.append("Rolled out checkout to Kubernetes with a canary deployment.")
         revised.review.deductions = []
         replies = [httpx.Response(200, content=b"".join(frames(m))) for m in (example_answer(), revised)]
-        calls, events = self.post(replies, improve=True, effort="low")
+        calls, events = self.post(replies)
+        self.assertEqual([c["model"] for c in calls], ["gpt-6.2-astra"]*2)
+        self.assertEqual([c["service_tier"] for c in calls], ["default"]*2)
         self.assertEqual([c["reasoning"]["effort"] for c in calls], ["low"]*2)
         self.assertEqual([e["number"] for e in events if e["type"]=="call"], [1,2])
         self.assertEqual(events[-1]["result"]["after"], 100)
+        self.assertEqual(events[-1]["result"]["saved_pass"], 2)
+
+    def test_perfect_result_skips_correction(self):
+        answer = example_answer()
+        answer.review.deductions = []
+        calls, events = self.post([httpx.Response(200, content=b"".join(frames(answer)))])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(events[-1]["result"]["after"], 100)
+
+    def test_completed_invalid_schema_repairs_once_without_echoing_content(self):
+        invalid = dict(status="completed", output=[dict(type="message", content=[
+            dict(type="output_text", text='{"summary":"private"}')])])
+        calls, events = self.post([
+            httpx.Response(200, content=frame("response.completed", response=invalid)),
+            httpx.Response(200, content=b"".join(frames(example_answer())))])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("repair", json.loads(calls[1]["input"]))
+        self.assertNotIn("private", calls[1]["input"])
+        self.assertEqual(events[-1]["result"]["after"], 95)
+        self.assertEqual(events[-1]["result"]["saved_pass"], 2)
+
+    def test_refusal_does_not_trigger_another_call(self):
+        refusal = dict(status="completed", output=[dict(type="message", content=[dict(type="refusal")])])
+        calls, events = self.post([httpx.Response(200, content=frame("response.completed", response=refusal))])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(events[-1]["type"], "error")
 
     def test_incomplete_stream(self):
         for reply in [httpx.Response(200, content=frame("response.output_text.delta",delta="private")),
                       httpx.Response(429, text="private"), httpx.Response(200, content=frame("response.failed"))]:
-            _, events = self.post([reply])
+            calls, events = self.post([reply])
+            self.assertEqual(len(calls), 1)
             self.assertEqual(events[-1]["type"], "error")
             self.assertNotIn("private", str(events))
 

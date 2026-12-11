@@ -191,6 +191,10 @@ class ServiceError(RuntimeError):
     pass
 
 
+class InvalidOutput(ServiceError):
+    """The provider completed a request, but the returned data failed schema validation."""
+
+
 URL = "https://api.openai.com/v1/responses"
 INVALID = "The API returned an unreadable response. No unvalidated edits were applied."
 
@@ -244,11 +248,17 @@ def parse(schema, result):
     parts = [p for m in result["output"] if m.get("type") == "message" for p in m["content"]]
     if any(p["type"] == "refusal" for p in parts):
         raise ServiceError("The model declined this request. Review the inputs.")
-    return schema.model_validate_json("".join(p["text"] for p in parts if p["type"] == "output_text"))
+    text = "".join(p["text"] for p in parts if p["type"] == "output_text")
+    try:
+        return schema.model_validate_json(text)
+    except ValidationError:
+        # Validation details can include raw model output. Only send a safe repair instruction.
+        raise InvalidOutput("The completed response did not match the required JSON schema.") from None
 
 
 def ask(schema, instructions, data, effort=EFFORT, model=MODEL):
     body, headers = request_parts(schema, instructions, data, effort, model)
+    body["service_tier"] = "default"
     try:
         res = httpx.post(URL, json=body, headers=headers, timeout=httpx.Timeout(900, connect=15))
         check_status(res.status_code)

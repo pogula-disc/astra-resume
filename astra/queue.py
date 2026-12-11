@@ -446,6 +446,8 @@ class Queue:
         processing = common.pop("processing", "standard")
         previous = common.pop("previous", None)
         manual = common.pop("manual", None)
+        # Older jobs without this flag were submitted under the one-call default.
+        common.setdefault("improve", False)
         job = Job(job=row["description"], **common)
         if manual:
             job._manual = ManualProfile.model_validate(manual)
@@ -454,8 +456,10 @@ class Queue:
             job._previous = previous["writing"]
         return job.model_copy(update={"job": f"Target job title: {row['title']}\n{job.job}"})
 
-    def checkpoint_test(self, key, result):
+    def checkpoint_test(self, key, result, info=None):
         # Keep interim drafts separate from completed results so cancellation still works.
+        if info is not None and result.get("fictional") and info.get("timings"):
+            info["timings"][0]["score"] = result["after"]
         with self.db:
             self.db.execute("""INSERT OR REPLACE INTO test_drafts
                                SELECT id, ? FROM jobs WHERE id=? AND state='running'""", (json.dumps(result), key))
@@ -483,6 +487,11 @@ class Queue:
             info["fit"] = result["fit"]["counts"]
         if info.get("timings"):
             info["timings"][-1].setdefault("ended", time.time())
+            if result.get("fictional"):
+                for number, timing in enumerate(info["timings"], 1):
+                    scores = result.get("score_stages", {}).get(f"Pass {number}")
+                    timing["score"] = min(scores.values()) if scores else None
+                    timing["saved"] = number == result.get("saved_pass")
         info.update(phase="Saving files", detail="", score=result["after"], before=result["before"], scores=result["scores"],
                     changed=bool(result["edits"]), updated=time.time())
         with self.db:
@@ -504,7 +513,7 @@ class Queue:
         try:
             options = {}
             if info.get("simulation"):
-                options["checkpoint"] = lambda result: self.checkpoint_test(key, result)
+                options["checkpoint"] = lambda result: self.checkpoint_test(key, result, info)
             result = await progress.execute(self.job(key), lambda kind, **data: self.event(key, info, kind, **data),
                                             **options)
             await self.complete(key, info, result)

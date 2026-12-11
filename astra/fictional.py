@@ -1,4 +1,4 @@
-"""One JD-driven generation and self-check, with an optional targeted second pass."""
+"""Generate and self-score once, with at most one correction when needed."""
 import re
 import unicodedata
 from typing import Literal
@@ -6,7 +6,7 @@ from typing import Literal
 from .candidate import client_label, extract, section_key
 from .engine import LABEL, literal, phrases
 from .layout import BULLET, CLIENT, LOOKUP, PRIVATE
-from .model import Review, ServiceError, Strict
+from .model import InvalidOutput, Review, ServiceError, Strict
 from .manual import ManualProfile
 from .simulation import validate_grade
 
@@ -199,7 +199,7 @@ def render(answer, fixed):
     return "\n".join(lines).strip(), issues
 
 
-def result_for(resume, review, stages, reason, history):
+def result_for(resume, review, stages, reason, history, saved_pass):
     scores = review.scores if review else {}
     score = review.score if review else None
     edits = [dict(kind="generated", before=[], after=resume.splitlines())]
@@ -220,14 +220,14 @@ def result_for(resume, review, stages, reason, history):
         if not review.deductions:
             report.append("No residual gaps. Score is 100/100.")
     report += ["", "Complete resume", resume]
-    return dict(fictional=True, simulation=True, calibration=True, resume=resume, edits=edits,
+    return dict(fictional=True, simulation=True, calibration=True, resume=resume, edits=edits, saved_pass=saved_pass,
                 before=None, after=score, scores=scores, score_stages={**stages, "Saved": scores} if review else {},
                 final=review.model_dump() if review else None, status="Self-assessed resume" if review else "Unscored resume",
                 stop=reason, history=list(history), report="\n".join(report),
                 correction_warning=reason if not review or review.needs_rewrite else "")
 
 
-def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
+def generate(source, jd, keep_details=False, improve=True, checkpoint=None):
     if not jd.strip():
         raise ValueError("Supply a job description.")
     fixed = fixed_details(source) if keep_details else None
@@ -240,7 +240,8 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
     saved_pass = None
     reason = "Request limit reached. See the remaining deductions."
     for n in range(1, 2 + int(improve)):
-        title = "Writing and scoring the resume" if n == 1 else "Correcting gaps and rescoring"
+        title = "Writing and scoring the resume" if n == 1 else (
+            "Repairing invalid output and rescoring" if "repair" in data else "Correcting gaps and rescoring")
         try:
             answer = yield title, Generated, INSTRUCTIONS, dict(data)
             resume, issues = render(answer, fixed)
@@ -267,7 +268,7 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
             stages[f"Pass {n}"] = review.scores
             history.append(f"Pass {n} · {review.score}/100")
             if best is None or review.rank > best.rank:
-                best, saved = review, resume
+                best, saved, saved_pass = review, resume, n
             elif n == 2:
                 reason = "The second pass did not improve the score. Saved the first draft."
                 break
@@ -279,7 +280,7 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
                 break
             reason = "Request limit reached. See the remaining deductions."
             data["previous_test"] = answer.model_dump()
-        except ValueError as exc:
+        except (ValueError, InvalidOutput) as exc:
             reason = f"Pass {n} could not be validated. {exc}"
             history.append(reason)
             data["repair"] = str(exc)
@@ -293,12 +294,12 @@ def generate(source, jd, keep_details=False, improve=False, checkpoint=None):
             break
         if n == 1 and improve and saved and checkpoint:
             recovery = " ".join(["Recovered the first resume after interruption.", *saved_issues])
-            checkpoint(result_for(saved, best, stages, recovery, history))
+            checkpoint(result_for(saved, best, stages, recovery, history, saved_pass))
     if saved is None:
         raise ServiceError("No usable resume was returned. " + " ".join(history))
     if best is None:
         reason = f"Saved pass {saved_pass} as an unscored draft. " + " ".join(history)
-    return result_for(saved, best, stages, reason, history)
+    return result_for(saved, best, stages, reason, history, saved_pass)
 
 
 def example_answer():
@@ -324,7 +325,7 @@ def example_answer():
 
 
 def demo():
-    steps = generate("", "Python payment services, SQL tuning, production Kubernetes preferred")
+    steps = generate("", "Python payment services, SQL tuning, production Kubernetes preferred", improve=False)
     next(steps)
     try:
         steps.send(example_answer())

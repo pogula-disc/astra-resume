@@ -126,8 +126,7 @@
 <input type="file" id="jobFiles" accept=".txt,.md,.pdf,.docx" multiple hidden>
 <input type="file" id="csvFile" accept=".csv" hidden>
 <div class="actions"><button class="primary" id="inspect">Review candidate details →</button><button id="demo">View offline example</button></div>
-<p id="key" class="muted"></p>
-<details><summary>What does Astra use?</summary><p>By default only the posting and target title are sent. The default name is Alex Morgan. Select a profile to use your own contact details. With fixed details enabled, Astra also receives client names, client locations, dates and education. Contact details, the separate Profile section and manually entered titles are inserted locally. The original summary, skills, duties, projects and scores are excluded. Check the details before saving.</p></details>
+<p id="key" class="muted" hidden>For live generation, set OPENAI_API_KEY in .env and restart. You can still view saved results.</p>
 </section>
 <section id="scope" hidden>
 <div class="eyebrow">02 / CANDIDATE CONFIRMATION</div><h1>Are these details correct?</h1>
@@ -150,8 +149,6 @@
 <p class="warn" id="batchNotice" hidden>Batch is slower and supports one pass. Wait for the provider batch ID before stopping your server.</p>
 <label for="effort">Astra reasoning</label>
 <select id="effort"><option value="low">Low · fastest default</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra High · slowest</option></select>
-<label class="check"><input id="improvePass" type="checkbox"> Allow one additional paid request for corrections or validation issues</label>
-<p id="workflowHint">One request writes and self-scores the resume. A second pass, if enabled, runs only for fixable gaps or invalid output. The strongest scored draft wins.</p>
 <p id="cost" class="muted"></p>
 <details><summary>Estimate cost</summary>
 <label>Input tokens per request<input id="inputCount" type="number" min="0" max="272000" value="4000"></label>
@@ -198,7 +195,6 @@
 <label>Processing<select id="rerunProcessing"></select></label>
 <label>Astra reasoning<select id="rerunEffort"></select></label>
 </div>
-<label class="check"><input id="rerunImprove" type="checkbox"> Allow one additional paid request for corrections or validation issues</label>
 <p class="warn" id="rerunFastNotice" hidden>Paid Fast applies to every request at twice the Standard token rates.</p>
 <p id="rerunCost"></p>
 <small id="rerunEstimate"></small>

@@ -58,8 +58,10 @@ def terms(review, text):
 
 
 def run(source, jd, selected, rounds=3, calibration=False, call=None, *, single=False, match=False, refine=False,
-        hybrid=False, simulation=False, fictional=False, keep_details=False, improve=False, model=MODEL, effort=EFFORT):
+        hybrid=False, simulation=False, fictional=False, keep_details=False, improve=True, model=MODEL, effort=None):
     """Synchronous compatibility entry point for the sample, tests and JSON clients."""
+    if effort is None:
+        effort = "low" if fictional else EFFORT
     steps = workflow(source, jd, selected, rounds, calibration, single, match=match, refine=refine, hybrid=hybrid,
                      simulation=simulation, fictional=fictional, keep_details=keep_details, improve=improve)
     try:
@@ -219,7 +221,7 @@ def match_result(source, layout, common, writing, refine, hybrid):
 
 
 def workflow(source, jd, selected, rounds, calibration, single, previous=None, *, match=False, refine=False,
-             hybrid=False, simulation=False, checkpoint=None, fictional=False, keep_details=False, improve=False):
+             hybrid=False, simulation=False, checkpoint=None, fictional=False, keep_details=False, improve=True):
     """Yield each model request so streaming and synchronous clients share all edit checks."""
 
     if not jd.strip() or not 1 <= rounds <= 5:

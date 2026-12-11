@@ -82,9 +82,12 @@ class Web(unittest.TestCase):
             return httpx.Response(200, json={"status":"completed","output":[{"type":"message",
                 "content":[{"type":"output_text","text":json.dumps(payload)}]}]})
         with patch.dict(os.environ, OPENAI_API_KEY="offline-test"), patch("astra.model.httpx.post",
-              side_effect=[reply(example_answer().model_dump())]) as post:
+              side_effect=[reply(example_answer().model_dump()) for _ in range(2)]) as post:
             res = self.client.post("/run", json=data)
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.json()["resume"], fixture["resume"])
-            self.assertEqual(post.call_count, 1)
-            self.assertEqual(json.loads(post.call_args.kwargs["json"]["input"]), {"posting":data["job"]})
+            self.assertEqual(post.call_count, 2)
+            first, second = (call.kwargs["json"] for call in post.call_args_list)
+            self.assertEqual(json.loads(first["input"]), {"posting":data["job"]})
+            self.assertIn("previous_test", json.loads(second["input"]))
+            self.assertEqual(first["reasoning"]["effort"], "low")

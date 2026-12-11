@@ -87,7 +87,7 @@ class PostingOnly(unittest.TestCase):
         self.assertNotIn("Wrong client", result["resume"])
         self.assertIsNone(result["after"])
 
-    def test_optional_pass_is_bounded_and_preserves_best(self):
+    def test_correction_is_bounded_and_preserves_best(self):
         first = fictional.example_answer()
         worse = fictional.example_answer()
         worse.summary = "A weaker summary."
@@ -162,7 +162,8 @@ class Migration(unittest.IsolatedAsyncioTestCase):
             await until(lambda: not q.tasks)
         item = q.dashboard()["jobs"][0]
         self.assertEqual(item["state"], "done")
-        self.assertEqual(item["maximum"], 1)
+        self.assertEqual((item["maximum"], item["calls"]), (2, 2))
+        self.assertIn("previous_test", requests[1])
         self.assertTrue(item["stem"].startswith("Alex Morgan - "))
         self.assertEqual(list(requests[0]), ["posting"])
         self.assertNotIn("42%", q.row(item["id"])["common"])
