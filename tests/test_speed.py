@@ -104,11 +104,32 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
         await until(lambda: not self.queue.tasks)
         row, = self.queue.dashboard()["jobs"]
         self.assertEqual((row["score"], row["calls"], row["maximum"]), (95, 2, 2))
+        inline = self.queue.progress([row["id"]])["jobs"][row["id"]]
+        self.assertEqual(inline, dict(batch=row["batch"], state="done", score=95))
         self.assertEqual([r["service_tier"] for r in self.requests], ["fast"] * 2)
         self.assertEqual([r["reasoning"]["effort"] for r in self.requests], ["medium"] * 2)
         self.assertEqual([(t["score"], t["saved"]) for t in row["timings"]], [(95, True), (80, False)])
         self.assertEqual(sum(t["usd"] for t in row["timings"]), row["usd"])
         self.assertIn(example_answer().summary, self.queue.file(row["id"], "txt").read_text())
+
+    async def test_inline_progress_distinguishes_draft_and_final_scores(self):
+        self.replies = [("default", example_answer()), ("default", example_answer())]
+        observed = []
+        respond = self.respond
+
+        def capture(request):
+            key, = self.queue.job_ids(batch)
+            observed.append(self.queue.progress([key])["jobs"][key])
+            return respond(request)
+
+        self.respond = capture
+        batch = self.queue.submit(Batch(**payload(), generated=True, keep_details=True))
+        await until(lambda: not self.queue.tasks)
+        self.assertEqual([j["state"] for j in observed], ["running","running"])
+        self.assertEqual([j["calls"] for j in observed], [1,2])
+        self.assertTrue(all(j["elapsed"] >= 0 and j["score"] is None for j in observed))
+        self.assertIsNone(observed[0]["draft_score"])
+        self.assertEqual(observed[1]["draft_score"], 95)
 
     async def test_legacy_queued_job_keeps_one_call_on_upgrade(self):
         self.queue.closing = True

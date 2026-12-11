@@ -9,8 +9,10 @@ Generate software engineering resumes for one confirmed candidate from **one to 
 1. Open **New batch**. Select a saved candidate or use **+ New candidate** to enter details manually or import a resume. Review and confirm new profiles once. Generate stays disabled until a candidate is confirmed.
 2. Paste the full job posting, check its title and optionally enter the hiring client for the filename. Use **+ Add job**, file import or CSV for more postings.
 3. Keep **Standard** processing and **Low** reasoning. Click **Generate**. Astra automatically corrects fixable gaps or invalid output once.
-4. Once your jobs appear on the dashboard you can close the tab. Keep the server running for Standard and Fast. On macOS, `caffeinate -i python -m astra` helps prevent idle sleep.
-5. Open a resume directly in the browser, download Word or PDF, or select **Review** for the scores, deductions and report.
+4. Stay on the generation page to see progress and scores beside each job. **+ Add job** lets you enter more postings while earlier ones run. Generate only submits the new entries.
+5. Click a status or score to open that job’s expanded dashboard details. Use **Back to target jobs** to return to your postings. **Dashboard** opens the full queue. From there, open a resume in the browser, download Word or PDF, or select **Review** for the scores and report.
+
+You can close the tab once the jobs show a status. Keep the server running for Standard and Fast. On macOS, `caffeinate -i python -m astra` helps prevent idle sleep.
 
 | Setting | Requests per posting | Purpose |
 | --- | ---: | --- |
@@ -108,6 +110,8 @@ Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
 ### Queue controls and recovery
 
+- **Target jobs** refreshes active jobs every two seconds while visible. The timer shows elapsed processing time. During corrections the first score is provisional. The final score belongs to the saved draft. Expand a title to read its submitted posting.
+- Reloading the same tab restores up to 60 submitted jobs using job IDs in session storage. A new tab can reach all saved jobs from **Dashboard**. Unsubmitted edits are kept when switching views within the page and are lost on reload.
 - Up to **60 queued plus running jobs** across batches. Completed jobs remain available and free up queue slots. Different batches can have different base resumes.
 - Standard and Fast share **four concurrent jobs** by default. Change **Parallel jobs** on the dashboard to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
 - The dashboard refreshes every two seconds while visible. Filter by date, batch, status, candidate, title or client. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and optional **Reuse fixed details**. Open **Review** for the scores and resume. The detailed evaluation remains available as a separate report download under **Details**.
@@ -156,6 +160,7 @@ The app binds to loopback for a single local user. Profiles, optional source sna
 Local generation routes require the `X-Astra: 1` header and explicit `"generated": true`. The previous API spelling remains supported. The old scoring code remains for compatibility with historical records and in-flight provider results.
 
 - `POST /queue/profiles/{key}/generate` takes the confirmed profile’s `revision`, a unique 32-character lowercase hexadecimal `request_id`, `generated: true` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges. Posting-only routes reject requests before queueing.
+- The response includes `batch` and `job_ids` in submission order. `POST /queue/progress` takes `ids` for up to 60 jobs and returns progress keyed by job ID. Deleted jobs are omitted. Set `include_postings: true` to restore the submitted titles, clients, descriptions and candidate names.
 - Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (defaults to true for Standard and Fast, false for Batch). API clients can explicitly send `improve: false` for a single request. Batch rejects `improve: true`.
 - `POST /candidate/manual` previews structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`.
 - `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, `keep_details: true` and optional settings. The original job must have candidate details.

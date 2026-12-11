@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/manual.js"></script><script defer src="/assets/app.js"></script>
+<title>Astra Resume</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/template.js"></script><script defer src="/assets/manual.js"></script><script defer src="/assets/tracker.js"></script><script defer src="/assets/app.js"></script>
 </head>
 <body>
 <header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">A</span>Astra Resume</strong><nav><button id="new">New batch</button> <button id="dashboard">Dashboard</button></nav><span class="model" id="model">GPT-6.2 Astra · Low</span></div></header>
 <main class="wrap">
 <div id="notice" role="status" hidden></div>
 <section id="board" hidden>
-<div class="eyebrow">GENERATION DASHBOARD</div>
+<div class="bar"><div class="eyebrow">GENERATION DASHBOARD</div><button id="backToJobs" hidden>← Back to target jobs</button></div>
 <div class="bar"><h1>Resume queue</h1><button class="primary" id="addBatch">+ New batch</button></div>
 <p class="intro">Close this tab after submission. Standard and Fast jobs need the local server running. Once OpenAI accepts a Batch, you can restart the server later to collect results.</p>
 <article class="overview">
@@ -114,8 +114,10 @@
 </div>
 <article><div class="bar"><h2>Target jobs <small id="countJobs"></small></h2><button id="addJob">+ Add job</button></div>
 <div class="tools importTools"><button id="uploadJobs">Upload job files</button><button id="importCSV">Import CSV</button><a href="/assets/jobs-template.csv" download>CSV template</a></div>
-<small>Paste one posting per job or import multiple files. Check each suggested title and optional hiring client before queuing.</small>
+<small id="postingHint">Paste one posting per job or import multiple files. Check each suggested title and optional hiring client before queuing.</small>
 <div id="postings"></div><button id="goSettings" hidden>Continue to generation settings →</button>
+<p id="progressNotice" class="muted" role="status" hidden></p>
+<div id="submittedJobs" aria-label="Submitted jobs"></div>
 </article>
 </div>
 <input type="file" id="resumeFile" accept=".txt,.md,.pdf,.docx" hidden>
@@ -152,6 +154,7 @@
 <p id="approvalHint" role="status" class="muted"></p>
 <button class="primary" id="saveOnly" hidden disabled>Save candidate profile</button>
 <button class="primary" id="run" disabled>Queue batch →</button>
+<button id="nextJob" hidden>+ Add another job</button>
 </article></div>
 </section>
 <section id="result" hidden>

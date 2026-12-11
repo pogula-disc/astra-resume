@@ -197,6 +197,16 @@ async def dashboard():
     return app.state.queue.dashboard()
 
 
+class ProgressRequest(Strict):
+    ids: list[profiles.Identifier] = Field(min_length=1, max_length=60)
+    include_postings: bool = False
+
+
+@app.post("/queue/progress")
+async def job_progress(body: ProgressRequest):
+    return app.state.queue.progress(body.ids, body.include_postings)
+
+
 @app.post("/queue/csv")
 async def csv_import(request: Request):
     return parse_csv(await request.body())
@@ -258,7 +268,8 @@ async def from_profile(key: str, body: profiles.Generate):
     require_fictional(body)
     body = body.model_copy(update={"keep_details": True})
     queue = app.state.queue
-    return {"batch": queue.submit(queue.profiles.batch(key, body), profile_id=key)}
+    batch = queue.submit(queue.profiles.batch(key, body), profile_id=key)
+    return {"batch": batch, "job_ids": queue.job_ids(batch)}
 
 
 @app.post("/queue/profiles/{key}/delete")

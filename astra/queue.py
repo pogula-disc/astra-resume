@@ -204,6 +204,38 @@ class Queue:
             raise ValueError("Job not found.")
         return row
 
+    def job_ids(self, batch):
+        """Return the submission order, even when titles repeat or workers finish out of order."""
+        return [row[0] for row in self.db.execute("SELECT id FROM jobs WHERE batch=? ORDER BY rowid", (batch,))]
+
+    def progress(self, ids, include_postings=False):
+        """Only fetch the jobs visible on the generation page. Avoid sending the full history."""
+        now = time.time()
+        jobs = {}
+        fields = ",title,client,description" if include_postings else ""
+        params = ",".join("?" for _ in ids)
+        rows = self.db.execute(f"""SELECT id,batch,state,started,info{fields}
+                                   FROM jobs WHERE id IN ({params})""", ids)
+        candidates = {}
+        for row in rows:
+            info = json.loads(row["info"])
+            state = row["state"]
+            item = dict(batch=row["batch"], state=state, score=info.get("score"))
+            if state == "running":
+                item.update(elapsed=max(0, now - row["started"]), calls=info.get("calls", 0),
+                            phase=info["phase"], processing=info.get("processing"))
+                if info.get("timings"):
+                    item["draft_score"] = info["timings"][0].get("score")
+            if include_postings:
+                batch = row["batch"]
+                if batch not in candidates:
+                    raw = self.db.execute("SELECT common FROM batches WHERE id=?", (batch,)).fetchone()[0]
+                    candidates[batch] = json.loads(raw)["candidate"]
+                item.update(title=row["title"], client=row["client"], job=row["description"],
+                            candidate=candidates[batch])
+            jobs[row["id"]] = item
+        return dict(jobs=jobs, paused=bool(self.settings()["pause"]))
+
     def dashboard(self):
         rows = []
         for r in self.db.execute("""SELECT j.id,j.batch,title,client,stem,state,started,ended,info,

@@ -123,6 +123,33 @@ class SavedProfiles(unittest.TestCase):
             for field,value in (("resume","other"),("candidate","other"),("selected",[0]),("calibration",True)):
                 self.assertEqual(c.post(url,json={**generation(saved),field:value}).status_code,422)
 
+    def test_inline_progress_tracks_duplicate_titles_by_id_and_restores_postings(self):
+        with self.client() as c:
+            c.post("/queue/settings", json={"paused": True})
+            saved = self.save(c)
+            url = "/queue/profiles/" + saved["id"] + "/generate"
+            body = generation(saved, 60)
+            receipt = c.post(url, json=body).json()
+            ids = receipt["job_ids"]
+            self.assertEqual(len(set(ids)), 60)
+            self.assertEqual(c.post(url, json=body).json(), receipt)
+            path = "/queue/progress"
+            self.assertEqual(c.post(path, json={"ids":ids}, headers={"X-Astra":"0"}).status_code, 403)
+            for invalid in ([], ids + [ids[0]], ["unknown"]):
+                self.assertEqual(c.post(path, json={"ids":invalid}).status_code, 422)
+            restored = c.post(path, json={"ids":ids, "include_postings":True}).json()
+            self.assertTrue(restored["paused"])
+            self.assertEqual([restored["jobs"][key]["job"] for key in ids],
+                             [post["job"] for post in body["postings"]])
+            self.assertEqual(restored["jobs"][ids[0]]["candidate"], saved["name"])
+            self.assertNotIn("alex@example.org", str(restored))
+            c.post("/queue/jobs/" + ids[0] + "/delete", json={"confirmed":True}).raise_for_status()
+            c.post("/queue/jobs/" + ids[1] + "/cancel", json={}).raise_for_status()
+            items = c.post(path, json={"ids":ids[:3]}).json()["jobs"]
+            self.assertEqual(set(items), set(ids[1:3]))
+            self.assertEqual(items[ids[1]]["state"], "cancelled")
+            self.assertEqual(items[ids[2]], dict(batch=receipt["batch"],state="queued",score=None))
+
     def test_same_names_edit_stale_tab_and_snapshot_isolation(self):
         with self.client() as c:
             c.post("/queue/settings",json={"paused":True})

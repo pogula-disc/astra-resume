@@ -19,6 +19,7 @@ function screen(id) {
   view = id;
   for (const name of ["inputs","scope","board","result"]) $(name).hidden = name !== id;
   $("model").hidden = id === "board" || id === "result";
+  if(id==="inputs")tracker.sync();
   window.scrollTo(0,0);
 }
 function message(text) {
@@ -109,7 +110,10 @@ function labelField(text, input) {
 }
 function refreshCards() {
   const all = cards();
-  $("countJobs").textContent = all.length + " / 60";
+  $("countJobs").textContent = all.length ? all.length + " / 60" : "";
+  $("postingHint").textContent=all.length?
+    "Paste one posting per job or import multiple files. Check the title and hiring client before queuing.":
+    "Select a status or score to open that job’s dashboard details.";
   if(cardsReady)settings();
   $("addJob").disabled = all.length >= 60;
   all.forEach((c,i)=>{
@@ -148,12 +152,13 @@ function addCard(data={}, open=true) {
   infer();
 }
 let cardsReady=false;
-addCard();
 $("addJob").onclick = () => {
+  for(const row of $("submittedJobs").querySelectorAll("details"))row.open=false;
   cards().forEach(c=>c.open=false);
   addCard();
   cards().at(-1).querySelector("textarea").focus();
 };
+$("nextJob").onclick=()=>$("addJob").click();
 function importJobs(rows) {
   const empty = postings().length === 1 && Object.values(postings()[0]).every(x=>!x);
   if ((empty ? 0 : cards().length) + rows.length > 60) throw new Error("Split the postings into batches of at most 60.");
@@ -237,7 +242,6 @@ function drawPerson() {
   $("editPerson").hidden=!ready;
   $("editPerson").textContent=person?.manual?"Edit candidate":"Edit or replace source";
   $("inspect").hidden=ready||choosing;
-  $("goSettings").hidden=!ready;
   $("savedDetails").open=false;
   $("savedPreview").replaceChildren();
   $("personName").textContent=person?.name||(person?"Unnamed candidate":"");
@@ -254,7 +258,6 @@ function drawPerson() {
   $("approval").hidden=ready||choosing;
   $("generation").hidden=!ready&&profileOnly;
   $("saveOnly").hidden=ready||!profileOnly;
-  $("run").hidden=!ready&&profileOnly;
   $("saveNotice").textContent=editing?"Update the saved profile for "+person.name+". Existing jobs keep their original details.":"Save this candidate under the name shown above.";
   if(ready)profile=person;
   count();settings();
@@ -404,6 +407,7 @@ $("refresh").onclick=()=>task(async()=>{
 });
 function validateJobs(){
   const items=postings();
+  if(!items.length)throw new Error("Add a new job before generating.");
   for (const [i,p] of items.entries()) {
     if (!clean(p.title) || !p.job || p.job.length>45000 || p.title.length>200 || p.client.length>200) {
       cards()[i].open=true;
@@ -436,6 +440,10 @@ function settings(){
   $("fastNotice").hidden=!fast;
   $("batchNotice").hidden=!batch;
   const o=options(tier,$("effort").value),n=cards().length;
+  $("goSettings").hidden=!n||!reusable();
+  $("nextJob").hidden=n>0||!reusable();
+  $("run").hidden=!n||(!reusable()&&profileOnly);
+  $("cost").hidden=$("batchSummary").hidden=!n;
   $("counts").textContent=profile?.name?"Candidate · "+profile.name:"Select a candidate to enable generation.";
   $("model").textContent="GPT-6.2 Astra · "+effortNames[o.effort];
   $("cost").textContent=requestSummary(o,n);
@@ -457,15 +465,30 @@ $("run").onclick=()=>task(async()=>{
   const data=await request(url,{...body,request_id:lastSubmission.id});
   lastSubmission=null;
   if(body.processing==="fast")$("processing").value="standard";
-  settings();
   $("confirm").checked=false;
-  $("postings").replaceChildren();addCard();
-  openBoard(data.batch);
-},"Saving this batch locally. Wait for the dashboard before closing the tab.");
+  $("postings").replaceChildren();
+  tracker.submitted(data,body.postings,person.name);
+  refreshCards();
+  $("submittedJobs").firstElementChild?.scrollIntoView({block:"nearest"});
+},"Saving jobs locally…");
 
 let dayChoice="", batchChoice="", epoch=0, cycle=0, initial=true, online=false, dirtyLimit=false, polling=false;
-function openBoard(batch="") {
+let focusJob="", returnJob="";
+const tracker=jobTracker({
+  request,clock,visible:()=>view==="inputs"&&!document.hidden,
+  openJob:(batch,id)=>openBoard(batch,id),
+  onChange:()=>{
+    if(!tracker.hasJobs()&&!cards().length)addCard();
+  }
+});
+function openBoard(batch="",job="") {
   initial=false;
+  focusJob=returnJob=job;
+  if(job){
+    expanded.clear();
+    expanded.add(job);
+  }
+  $("backToJobs").hidden=!tracker.hasJobs();
   batchChoice=batch;dayChoice="";personChoice="";
   $("search").value="";$("stateFilter").value="";
   message("");screen("board");
@@ -474,11 +497,20 @@ function openBoard(batch="") {
   poll();
 }
 $("dashboard").onclick=()=>openBoard();
+$("backToJobs").onclick=()=>{
+  focusJob="";
+  message("");
+  screen("inputs");
+  const row=Array.from($("submittedJobs").children).find(entry=>entry.dataset.id===returnJob);
+  if(row)row.querySelector("button").focus();
+  (row||$("submittedJobs")).scrollIntoView({block:"nearest"});
+};
 $("new").onclick=$("addBatch").onclick=()=>task(async()=>{
   initial=false;
   await refreshPeople();
   if(reusable())await choosePerson($("person").value);
   else drawPerson();
+  if(!cards().length)addCard();
   screen("inputs");
 });
 function issue(j) {return Boolean(j.warning)||["failed","interrupted"].includes(j.state);}
@@ -905,6 +937,15 @@ function renderBoard() {
     existing.delete(j.id);
   });
   existing.forEach(card=>card.remove());
+  if(focusJob){
+    const target=Array.from(list.children).find(card=>card.dataset.id===focusJob);
+    if(target){
+      focusJob="";
+      target.tabIndex=-1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"start"});
+    }
+  }
 }
 async function poll(){
   const id=++cycle;
@@ -913,13 +954,6 @@ async function poll(){
     const data=await request("/queue");
     if(id!==cycle)return;
     board=data;epoch=performance.now();online=true;
-    if(initial&&view==="inputs"&&!busy){
-      initial=false;
-      people=board.profiles;
-      if(!person&&changedCandidate())creating=true;
-      drawPerson();
-      if(board.jobs.length&&!changedCandidate()&&!postings().some(p=>p.job||p.title||p.client))screen("board");
-    }
     if(view==="board")renderBoard();
   }catch{
     if(id!==cycle)return;
@@ -953,12 +987,23 @@ setInterval(()=>{
     const j=index.get(node.dataset.timer);if(j)node.textContent=duration(j);
   }
 },1000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view==="board")poll();});
-cardsReady=true;drawPerson();
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&view==="board")poll();
+  if(!document.hidden&&view==="inputs")tracker.sync();
+});
+if(!tracker.hasJobs())addCard();
+cardsReady=true;refreshCards();drawPerson();
 request("/settings").then(s=>{
   $("key").hidden=s.configured;
 }).catch(e=>message(e.message));
-poll();
+request("/queue/profiles").then(list=>{
+  if(!initial||view!=="inputs"||busy)return;
+  initial=false;
+  people=list;
+  if(!person&&changedCandidate())creating=true;
+  drawPerson();
+}).catch(e=>message(e.message));
+tracker.sync();
 
 $("demo").onclick=()=>task(async()=>show(await request("/demo"),null));
 $("again").onclick=()=>{
