@@ -50,8 +50,12 @@ def request_line(key, job):
 
 
 def validated(job, body):
-    # Reconstruct exactly the same immutable layout and validation path as Standard.
-    steps = steps_for(job)
+    # A provider batch accepted before the candidate requirement can still return results.
+    if job.fictional and not job.keep_details:
+        from .fictional import example_steps
+        steps = example_steps(job.job)
+    else:
+        steps = steps_for(job)
     try:
         _, schema, _, _ = next(steps)
         try:

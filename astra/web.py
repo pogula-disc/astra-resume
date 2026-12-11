@@ -137,7 +137,6 @@ def manual_details(body: ManualProfile):
 
 
 class DirectTest(Job):
-    resume: str = Field(default=fictional.NAME, min_length=1, max_length=80000)
     selected: list[int] = Field(default_factory=list)
 
 
@@ -146,10 +145,16 @@ def require_fictional(body):
         raise ValueError("Refresh the dashboard or send generated=true to use the resume generator.")
 
 
+def require_direct_candidate(body):
+    require_fictional(body)
+    if not body.keep_details:
+        raise ValueError(fictional.CANDIDATE_REQUIRED)
+
+
 @app.post("/run")
 def tailor(body: DirectTest):
     require_key()
-    require_fictional(body)
+    require_direct_candidate(body)
     return run(body.resume, body.job, body.selected, body.rounds, body.calibration,
                effort=body.effort, model=body.model, single=body.single, match=body.match,
                refine=body.refine, fictional=True, keep_details=body.keep_details, improve=body.improve)
@@ -158,7 +163,8 @@ def tailor(body: DirectTest):
 @app.post("/run/live")
 async def live(body: DirectTest):
     require_key()
-    require_fictional(body)
+    require_direct_candidate(body)
+    fictional.fixed_details(body.resume)  # Reject invalid candidates before opening the stream.
     return StreamingResponse(progress.stream(body), media_type="application/x-ndjson",
                              headers={"X-Accel-Buffering": "no"})
 
@@ -199,20 +205,14 @@ async def csv_import(request: Request):
 @app.post("/queue/generate", status_code=202)
 @app.post("/queue/fictional", status_code=202)
 async def from_posting(body: JobList):
-    require_key()
-    require_fictional(body)
-    if body.keep_details:
-        raise ValueError("Select a saved candidate to keep fixed details.")
-    batch = Batch(**body.model_dump(), candidate=fictional.NAME, resume=fictional.NAME, selected=[])
-    return {"batch": app.state.queue.submit(batch)}
+    # Old tabs can still send this request. Never turn a posting into a sample resume.
+    raise ValueError(fictional.CANDIDATE_REQUIRED + " Refresh the page to select a profile.")
 
 
 @app.post("/queue/batches", status_code=202)
 async def enqueue(body: Batch):
     require_key()
     require_fictional(body)
-    if not body.keep_details:
-        body = body.model_copy(update=dict(candidate=fictional.NAME, resume=fictional.NAME, selected=[]))
     return {"batch": app.state.queue.submit(body)}
 
 

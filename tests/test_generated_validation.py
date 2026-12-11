@@ -50,7 +50,7 @@ class Validation(unittest.TestCase):
         answer.roles[1].bullets = []
         answer.skills = []
         answer.summary = "x" * 1601
-        result, calls = exercise(answer, keep=True)
+        result, calls = exercise(answer)
         self.assertEqual(len(calls), 1)
         self.assertIn("alex@example.org", result["resume"])
         self.assertIn("Harbor Supply", result["resume"])
@@ -85,14 +85,14 @@ class Validation(unittest.TestCase):
         wrong = example_answer()
         wrong.roles.pop()
         with self.assertRaises(ServiceError) as err:
-            exercise(wrong, unusable(), keep=True, improve=True)
+            exercise(wrong, unusable(), improve=True)
         self.assertIn("Expected 2 fixed roles", str(err.exception))
         self.assertIn("No usable role responsibilities", str(err.exception))
         self.assertNotIn("private@example.org", str(err.exception))
 
     def test_partial_draft_is_checkpointed_before_paid_correction(self):
         drafts = []
-        steps = generate("", "Search", improve=True, checkpoint=drafts.append)
+        steps = generate(payload()["resume"], "Search", keep_details=True, improve=True, checkpoint=drafts.append)
         next(steps)
         answer = example_answer()
         answer.roles[0].bullets.append("private@example.org")

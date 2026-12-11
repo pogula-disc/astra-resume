@@ -74,8 +74,10 @@ class Web(unittest.TestCase):
         data = example()
         rows = self.client.post("/inspect", json={"resume":data["resume"]}).json()
         data["selected"] = [r["id"] for r in rows if r["selected"]]
-        from astra.fictional import demo as fictional_demo, example_answer
-        fixture = fictional_demo()
+        from astra.fictional import example_answer, fixed_details, render
+        data["resume"] = data["resume"].replace("Alex Morgan", "Avery Chen")
+        fixed = fixed_details(data["resume"])
+        data["keep_details"] = True
         data["fictional"] = True
         import httpx, json
         def reply(payload):
@@ -85,9 +87,11 @@ class Web(unittest.TestCase):
               side_effect=[reply(example_answer().model_dump()) for _ in range(2)]) as post:
             res = self.client.post("/run", json=data)
             self.assertEqual(res.status_code, 200)
-            self.assertEqual(res.json()["resume"], fixture["resume"])
+            self.assertEqual(res.json()["resume"], render(example_answer(), fixed)[0])
+            self.assertTrue(res.json()["resume"].startswith("Avery Chen\n"))
             self.assertEqual(post.call_count, 2)
             first, second = (call.kwargs["json"] for call in post.call_args_list)
-            self.assertEqual(json.loads(first["input"]), {"posting":data["job"]})
+            self.assertEqual(json.loads(first["input"]), {"posting":data["job"],
+                "fixed_roles":fixed["roles"], "fixed_education":fixed["education"]})
             self.assertIn("previous_test", json.loads(second["input"]))
             self.assertEqual(first["reasoning"]["effort"], "low")

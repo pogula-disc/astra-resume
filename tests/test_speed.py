@@ -100,7 +100,7 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
         second.summary = "Different wording."
         second.review.deductions[0].points = 20
         self.replies = [("fast", example_answer()), ("fast", second)]
-        self.queue.submit(Batch(**payload(), generated=True, processing="fast", effort="medium"))
+        self.queue.submit(Batch(**payload(), generated=True, keep_details=True, processing="fast", effort="medium"))
         await until(lambda: not self.queue.tasks)
         row, = self.queue.dashboard()["jobs"]
         self.assertEqual((row["score"], row["calls"], row["maximum"]), (95, 2, 2))
@@ -112,7 +112,7 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
 
     async def test_legacy_queued_job_keeps_one_call_on_upgrade(self):
         self.queue.closing = True
-        self.queue.submit(Batch(**payload(), generated=True, improve=False))
+        self.queue.submit(Batch(**payload(), generated=True, keep_details=True, improve=False))
         item, = self.queue.dashboard()["jobs"]
         common = json.loads(self.queue.row(item["id"])["common"])
         common.pop("improve")

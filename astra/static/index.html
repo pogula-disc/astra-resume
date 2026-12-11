@@ -38,16 +38,12 @@
 <section id="inputs">
 <div class="eyebrow">01 / NEW BATCH</div>
 <h1>Generate a resume</h1>
-<p class="intro">Paste up to 60 job descriptions. Astra writes each resume from scratch and estimates three scores. The target is 100 on all three.</p>
-<div class="tools profileChoice">
-<label class="check"><input type="checkbox" id="useProfile"> Keep fixed details from a candidate profile</label>
-<button id="startCandidate">+ New candidate</button>
-</div>
+<p class="intro">Select a saved candidate or add a new one. Paste up to 60 job descriptions for that candidate.</p>
 <div class="grid setup">
 <div class="candidateColumn">
-<article id="profilePanel" hidden>
+<article id="profilePanel">
 <div class="bar"><h2><label for="person">Saved candidates</label></h2><button id="newPerson">+ New candidate</button></div>
-<select id="person"><option value="">New candidate</option></select>
+<select id="person" required><option value="">Select a candidate</option></select>
 <div id="savedCard" hidden>
 <p class="eyebrow" id="profileState"></p>
 <h3 id="personName"></h3><p id="personSummary"></p>
@@ -150,11 +146,7 @@
 <label for="effort">Astra reasoning</label>
 <select id="effort"><option value="low">Low · fastest default</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra High · slowest</option></select>
 <p id="cost" class="muted"></p>
-<details><summary>Estimate cost</summary>
-<label>Input tokens per request<input id="inputCount" type="number" min="0" max="272000" value="4000"></label>
-<label>Output tokens including reasoning<input id="outputCount" type="number" min="0" max="128000" value="3000"></label>
-<p id="illustration"></p><small>Illustrative token usage at the selected rates. Actual charges vary.</small>
-</details></div>
+</div>
 <div id="approval"><p id="saveNotice"></p>
 <label class="check approval"><input type="checkbox" id="confirm"> I confirm these details and want to save this candidate for future resumes.</label></div>
 <p id="approvalHint" role="status" class="muted"></p>
@@ -189,15 +181,13 @@
 <dialog id="rerunDialog" aria-labelledby="rerunHeading">
 <h2 id="rerunHeading">Rerun this resume</h2>
 <p id="rerunName"></p>
-<p>Generate a new resume from this posting. Earlier wording and scores are excluded. The original job stays in your history.</p>
-<label class="check" id="rerunKeepLabel"><input type="checkbox" id="rerunKeep"> Keep this job’s original contact, Profile, clients, dates and education</label>
+<p>Astra uses this job’s original candidate details and posting. The previous resume stays in your history.</p>
 <div class="grid">
 <label>Processing<select id="rerunProcessing"></select></label>
 <label>Astra reasoning<select id="rerunEffort"></select></label>
 </div>
 <p class="warn" id="rerunFastNotice" hidden>Paid Fast applies to every request at twice the Standard token rates.</p>
 <p id="rerunCost"></p>
-<small id="rerunEstimate"></small>
 <p id="rerunError" class="warn" role="alert" hidden></p>
 <div class="actions"><button id="startRerun" class="primary">Queue new version</button><button id="cancelRerun">Cancel</button></div>
 </dialog>

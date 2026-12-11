@@ -191,7 +191,7 @@ class Versions(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(progress, "execute", hold):
             self.q.configure(Controls(parallel=1))
-            self.q.submit(Batch(**payload(2), generated=True))
+            self.q.submit(Batch(**payload(2), generated=True, keep_details=True))
             await until(started.is_set)
             removed, sibling = self.q.dashboard()["jobs"][:2]
             self.assertEqual(removed["state"], "running")
@@ -214,7 +214,7 @@ class VersionAPI(unittest.TestCase):
             return demo()
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,ASTRA_HOME=home,OPENAI_API_KEY="offline"), \
                 patch.object(progress,"execute",fake), TestClient(app,headers={"X-Astra":"1"}) as c:
-            c.post("/queue/batches",json=dict(payload(), fictional=True))
+            c.post("/queue/batches",json=dict(payload(), fictional=True, keep_details=True))
             for _ in range(100):
                 row=c.get("/queue").json()["jobs"][0]
                 if row["state"]=="done":
@@ -225,7 +225,7 @@ class VersionAPI(unittest.TestCase):
             self.assertEqual(c.post(base+"/delete",json={"confirmed":False}).status_code,422)
             self.assertEqual(c.post(base+"/delete",json={"confirmed":True},headers={"X-Astra":"0"}).status_code,403)
             self.assertEqual(c.post(base+"/rerun",json=dict(options(),selected=[0])).status_code,422)
-            self.assertEqual(c.post(base+"/rerun",json=options(fictional=True)).status_code,202)
+            self.assertEqual(c.post(base+"/rerun",json=options(fictional=True, keep_details=True)).status_code,202)
             self.assertEqual(c.post(base+"/delete",json={"confirmed":True}).status_code,200)
             self.assertEqual(c.get(base+"/preview").status_code,400)
             self.assertEqual(c.get(base+"/file/pdf").status_code,400)

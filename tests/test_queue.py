@@ -250,7 +250,7 @@ class API(unittest.TestCase):
             with TestClient(app,headers=headers) as c:
                 self.assertEqual(c.get("/queue",headers={"X-Astra":"0"}).status_code,403)
                 self.assertEqual(c.post("/queue/batches",json=payload(61)).status_code,422)
-                res=c.post("/queue/batches",json=dict(payload(2),fictional=True))
+                res=c.post("/queue/batches",json=dict(payload(2),fictional=True,keep_details=True))
                 self.assertEqual(res.status_code,202)
                 for _ in range(150):
                     rows=c.get("/queue").json()["jobs"]

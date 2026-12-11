@@ -16,6 +16,7 @@ from . import candidate, display, files, progress, dates, pricing
 from .remote import RemoteBatches
 from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
+from .fictional import CANDIDATE_REQUIRED, fixed_details
 from .layout import Layout, PRIVATE, inspect
 from .model import AXES, MODEL, TARGET, ServiceError
 from .manual import ManualProfile
@@ -97,14 +98,18 @@ class Queue:
                     self.finish(row["id"], "interrupted", info, "Server stopped during generation. Retry manually.")
 
     def retire_old_submissions(self):
-        # Already submitted provider batches can finish. Never send old source-based jobs after upgrade.
-        note = "Previous workflow retired. Choose Rerun to generate a resume."
+        # Leave submitted provider batches alone. Stop unassigned jobs before billing.
+        note = "Choose a candidate to generate a resume from this posting."
+
+        def retired(info):
+            return not info.get("fictional") or not info.get("keep_details")
+
         for key, raw in self.db.execute("SELECT id,info FROM jobs WHERE state='queued'").fetchall():
             info = json.loads(raw)
-            if not info.get("fictional"):
+            if retired(info):
                 self.finish(key, "interrupted", info, note)
         for gid, in self.db.execute("SELECT id FROM remote_groups WHERE phase IN ('new','uploaded')").fetchall():
-            if any(not item.get("fictional") for item in self.remote.members(gid).values()):
+            if any(retired(item) for item in self.remote.members(gid).values()):
                 self.remote.end(gid, "interrupted", note)
 
     def has_waiting(self):
@@ -129,6 +134,8 @@ class Queue:
             raise ValueError(f"{active} jobs are active. Add at most {LIMIT-active} more or wait for space.")
 
     def submit(self, batch, *, previous=None, profile_id=None):
+        if batch.fictional and not batch.keep_details:
+            raise ValueError(CANDIDATE_REQUIRED)
         if batch.refine and not batch.match:
             raise ValueError("Automatic corrections require Job match.")
         if batch.match and (batch.single or batch.calibration):
@@ -158,9 +165,8 @@ class Queue:
             common["selected"] = sorted(overview.union(batch.selected))
         if not batch.fictional:
             Layout(batch.resume, common["selected"])
-        elif batch.keep_details:
-            from .fictional import fixed_details
-            fixed_details(batch.generation_source)
+        elif fixed_details(batch.generation_source)["header"][0] != batch.candidate:
+            raise ValueError("The candidate name must match the resume.")
         if previous:
             common["previous"] = previous
         now = time.time()
@@ -253,19 +259,18 @@ class Queue:
     def rerun(self, key, settings):
         row = self.row(key)
         if settings.fictional:
-            from .fictional import NAME
             if row["state"] not in ("done", *RETRYABLE):
                 raise ValueError("Wait until the existing job finishes.")
             common = json.loads(row["common"])
-            if settings.keep_details and common.get("fictional") and not common.get("keep_details"):
-                raise ValueError("This job has no fixed profile. Select one in New batch.")
-            batch = Batch(**settings.model_dump(), resume=common["resume"] if settings.keep_details else NAME,
-                          candidate=common["candidate"] if settings.keep_details else NAME, selected=[],
+            if not settings.keep_details or not common.get("keep_details"):
+                raise ValueError(CANDIDATE_REQUIRED)
+            batch = Batch(**settings.model_dump(), resume=common["resume"],
+                          candidate=common["candidate"], selected=[],
                           postings=[Posting(title=row["title"], client=row["client"], job=row["description"])])
-            if settings.keep_details and common.get("manual"):
+            if common.get("manual"):
                 batch._manual = ManualProfile.model_validate(common["manual"])
             return self.submit(batch, previous=dict(id=key, score=json.loads(row["info"]).get("score"), writing={}),
-                               profile_id=row["profile_id"] if settings.keep_details else None)
+                               profile_id=row["profile_id"])
         if row["state"] != "done" or not row["result"]:
             raise ValueError("Only completed resumes can be rerun.")
         common, result = json.loads(row["common"]), json.loads(row["result"])
@@ -348,6 +353,8 @@ class Queue:
         self.capacity(1)
         previous = json.loads(row["info"])
         common = json.loads(row["common"])
+        if common.get("fictional") and not common.get("keep_details"):
+            raise ValueError(CANDIDATE_REQUIRED)
         info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
                     processing=common.get("processing", "standard"), effort=common.get("effort"),
                     hybrid=common.get("hybrid", False), simulation=common.get("simulation", False) or common.get("fictional", False),

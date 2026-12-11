@@ -1,6 +1,5 @@
 "use strict";
 const $ = id => document.getElementById(id);
-let rates={};
 function el(tag, text = "", cls = "") {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -14,7 +13,7 @@ function button(text, fn, cls) {
 }
 let view = "inputs", busy = false, board = null, result, saved = null, example = false;
 let lastSubmission = null, profile = null, detectTimer;
-let person=null, people=[], editing=false, profileOnly=false, personChoice="";
+let person=null, people=[], editing=false, creating=false, profileOnly=false, personChoice="";
 const expanded = new Set();
 function screen(id) {
   view = id;
@@ -111,7 +110,7 @@ function labelField(text, input) {
 function refreshCards() {
   const all = cards();
   $("countJobs").textContent = all.length + " / 60";
-  if(cardsReady&&(standalone()||reusable()))settings();
+  if(cardsReady)settings();
   $("addJob").disabled = all.length >= 60;
   all.forEach((c,i)=>{
     const title = c.querySelector(".title").value.trim();
@@ -228,21 +227,16 @@ function fillPeople(node, list, first, selectedId) {
   }
   node.value=list.some(p=>p.id===selectedId)?selectedId:"";
 }
-const standalone=()=>!$("useProfile").checked;
-$("useProfile").onchange=drawPerson;
-function scopeText(){return "Only fixed details carry over. Astra writes all new responsibilities.";}
+const choosingCandidate=()=>!person&&!creating&&people.length>0;
 function drawPerson() {
-  const ready=reusable()||standalone();
-  $("startCandidate").hidden=!standalone();
-  $("profilePanel").hidden=standalone();
-  $("profilePanel").closest(".setup").classList.toggle("postingOnly",standalone());
-  fillPeople($("person"),people,"New candidate",person?.id);
+  const ready=reusable(), choosing=choosingCandidate();
+  fillPeople($("person"),people,"Select a candidate",person?.id);
   $("savedCard").hidden=!person;
-  $("sourceForm").hidden=ready;
+  $("sourceForm").hidden=ready||choosing;
   $("cancelEdit").hidden=!editing;
   $("editPerson").hidden=!ready;
   $("editPerson").textContent=person?.manual?"Edit candidate":"Edit or replace source";
-  $("inspect").hidden=ready;
+  $("inspect").hidden=ready||choosing;
   $("goSettings").hidden=!ready;
   $("savedDetails").open=false;
   $("savedPreview").replaceChildren();
@@ -252,24 +246,22 @@ function drawPerson() {
     $("profileState").textContent=editing?"EDITING SAVED PROFILE":ready?"CONFIRMED · READY TO REUSE":"SAVED SOURCE · CONFIRM ONCE";
     renderResume($("savedPreview"),person.template);
   }
-  $("profileStorage").textContent=ready?"Only fixed details are reused.":
+  $("profileStorage").textContent=choosing?"":ready?"Only fixed details are reused.":
     manualMode?"Review and save locally. No resume, job description or API key is needed.":
     "New uploads are saved locally right away. Pasted resumes are saved when you review them.";
   $("reviewOnly").textContent=editing?"Review profile changes":"Review and save profile";
-  (ready?$("savedOptions"):$("reviewLayout")).append($("options"));
-  $("approval").hidden=ready;
+  (ready||choosing?$("savedOptions"):$("reviewLayout")).append($("options"));
+  $("approval").hidden=ready||choosing;
   $("generation").hidden=!ready&&profileOnly;
   $("saveOnly").hidden=ready||!profileOnly;
   $("run").hidden=!ready&&profileOnly;
   $("saveNotice").textContent=editing?"Update the saved profile for "+person.name+". Existing jobs keep their original details.":"Save this candidate under the name shown above.";
-  if(ready&&!standalone()){
-    profile=person;
-  }
+  if(ready)profile=person;
   count();settings();
 }
-function setPerson(data) {
+function setPerson(data,create=false) {
   clearTimeout(detectTimer);
-  person=data;editing=false;profileOnly=false;profile=null;
+  person=data;editing=false;creating=create;profileOnly=false;profile=null;
   $("confirm").checked=false;
   manual.reset(data?.manual);
   entryMode(!data||Boolean(data.manual));
@@ -280,22 +272,20 @@ function setPerson(data) {
   $("detected").textContent=data?(data.name||"Candidate")+" · Source saved. Review the details and confirm once.":"Upload or paste a source resume.";
   drawPerson();
 }
-async function choosePerson(id,ask=true) {
+async function choosePerson(id,create=false) {
   $("person").value=person?.id||"";
-  if(ask&&changedCandidate()&&!confirm("Discard unsaved candidate changes? Your job descriptions will stay in the form."))return;
+  if(changedCandidate()&&!confirm("Discard unsaved candidate changes? Your job descriptions will stay in the form."))return;
   const data=id?await request("/queue/profiles/"+id):null;
-  setPerson(data);
+  setPerson(data,create);
 }
 async function refreshPeople(){
   people=await request("/queue/profiles");
-  fillPeople($("person"),people,"New candidate",person?.id);
+  fillPeople($("person"),people,"Select a candidate",person?.id);
 }
 $("person").onchange=()=>task(()=>choosePerson($("person").value));
-$("startCandidate").onclick=$("newPerson").onclick=()=>task(async()=>{
+$("newPerson").onclick=()=>task(async()=>{
   initial=false;
-  $("useProfile").checked=true;
-  await choosePerson("");
-  drawPerson();
+  await choosePerson("",true);
 });
 $("editPerson").onclick=()=>{
   editing=true;profile=null;
@@ -307,8 +297,8 @@ $("cancelEdit").onclick=()=>setPerson(person);
 $("removePerson").onclick=()=>task(async()=>{
   if(!confirm("Delete the saved profile for "+person.name+" ("+person.id.slice(0,6)+")? Existing jobs keep their source snapshots and exports. This cannot be undone."))return;
   await request("/queue/profiles/"+person.id+"/delete",{revision:person.revision,confirmed:true});
-  setPerson(null);
   await refreshPeople();
+  setPerson(null);
   await poll();
   return "Candidate profile deleted. Existing resumes are unchanged.";
 });
@@ -350,9 +340,9 @@ $("saveOnly").onclick=()=>task(async()=>{
 });
 
 function count() {
-  if(standalone()||reusable()){
+  if(reusable()||choosingCandidate()){
     $("approvalHint").textContent="";
-    $("run").disabled=false;
+    $("run").disabled=!reusable();
     return;
   }
   const dirty=!manualMode&&$("corrections").value!==$("resume").value;
@@ -434,42 +424,32 @@ $("confirm").onchange=count;
 const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
 const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
 const effortNames={low:"Low",medium:"Medium",high:"High",xhigh:"Extra High"};
-const rateFactor={standard:1,fast:2,batch:0.5};
 function options(processing,effort){
-  return {generated:true,processing,effort,improve:processing!=="batch"};
+  return {generated:true,keep_details:true,processing,effort,improve:processing!=="batch"};
 }
 function requestSummary(o,n){
   if(!o.improve)return n+" paid Batch request"+(n===1?"":"s")+" · one per resume.";
   return n+"–"+(2*n)+" paid requests. Astra makes a second call only for fixable gaps or invalid output.";
 }
-function estimate(o,n){
-  const rate=rates["gpt-6.2-astra"];
-  if(!rate||!$("inputCount").checkValidity()||!$("outputCount").checkValidity())return "Estimate unavailable.";
-  const one=rateFactor[o.processing]*n*(Number($("inputCount").value)*rate[0]+Number($("outputCount").value)*rate[2])/1e6;
-  return "Example for "+n+(n===1?" posting · ":" postings · ")+usd(one)+(o.improve?" to "+usd(2*one):"");
-}
 function settings(){
   const tier=$("processing").value, batch=tier==="batch", fast=tier==="fast";
   $("fastNotice").hidden=!fast;
   $("batchNotice").hidden=!batch;
-  const o=options(tier,$("effort").value),n=postings().length;
-  $("counts").textContent=standalone()?"Job description only · Alex Morgan":scopeText()+" Clients, dates and education are sent with the posting.";
+  const o=options(tier,$("effort").value),n=cards().length;
+  $("counts").textContent=profile?.name?"Candidate · "+profile.name:"Select a candidate to enable generation.";
   $("model").textContent="GPT-6.2 Astra · "+effortNames[o.effort];
   $("cost").textContent=requestSummary(o,n);
-  $("illustration").textContent=estimate(o,n);
   $("batchSummary").textContent=n+(n===1?" posting":" postings")+" · "+tierNames[tier];
   $("run").textContent="Generate "+n+" "+(n===1?"resume":"resumes")+(fast?" · paid Fast":"");
 }
 for(const id of ["processing","effort"])$(id).onchange=settings;
-for(const id of ["inputCount","outputCount"])$(id).oninput=settings;
 $("back").onclick=()=>{message("");screen("inputs");};
 $("run").onclick=()=>task(async()=>{
   validateJobs();
-  const free=standalone();
-  if(!free&&!reusable())await savePerson();
-  const body={postings:postings(),...options($("processing").value,$("effort").value)};
-  if(!free)body.revision=person.revision;
-  const url=free?"/queue/generate":"/queue/profiles/"+person.id+"/generate";
+  if(!reusable()&&view==="scope")await savePerson();
+  if(!reusable()||$("person").value!==person.id)throw new Error("Select or confirm a candidate before generating resumes.");
+  const body={revision:person.revision,postings:postings(),...options($("processing").value,$("effort").value)};
+  const url="/queue/profiles/"+person.id+"/generate";
   const signature=JSON.stringify([url,body]);
   if (!lastSubmission || lastSubmission.signature!==signature) {
     lastSubmission={signature,id:crypto.randomUUID().replaceAll("-","")};
@@ -497,12 +477,8 @@ $("dashboard").onclick=()=>openBoard();
 $("new").onclick=$("addBatch").onclick=()=>task(async()=>{
   initial=false;
   await refreshPeople();
-  const filtered=people.find(p=>p.id===personChoice);
-  if(standalone())drawPerson();
-  else if(filtered&&filtered.id!==person?.id)await choosePerson(filtered.id);
-  else if(!person&&!changedCandidate()&&people.length)await choosePerson(people[0].id,false);
-  else if(reusable()&&people.some(p=>p.id===person.id))await choosePerson(person.id,false);
-  else if(reusable())setPerson(null);
+  if(reusable())await choosePerson($("person").value);
+  else drawPerson();
   screen("inputs");
 });
 function issue(j) {return Boolean(j.warning)||["failed","interrupted"].includes(j.state);}
@@ -561,10 +537,9 @@ async function reuse(j){
       !confirm("Replace the current input form with this job’s saved details?")) return;
   await refreshPeople();
   const linked=people.some(p=>p.id===j.profile_id)?await request("/queue/profiles/"+j.profile_id):null;
-  $("useProfile").checked=true;
   if(linked&&linked.source===data.common.resume)setPerson(linked);
   else{
-    setPerson(null);
+    setPerson(null,true);
     if(data.common.manual)manual.reset(data.common.manual);
     else{
       entryMode(false);
@@ -679,23 +654,31 @@ for(const [dest,source] of [["rerunEffort","effort"],["rerunProcessing","process
   $(dest).onchange=updateRerun;
 }
 function rerunOptions(){
-  return {...options($("rerunProcessing").value,$("rerunEffort").value),
-          keep_details:$("rerunKeep").checked};
+  return options($("rerunProcessing").value,$("rerunEffort").value);
 }
 function updateRerun(){
   const o=rerunOptions(), fast=o.processing==="fast";
   $("rerunFastNotice").hidden=!fast;
   $("startRerun").textContent=fast?"Generate resume · paid Fast":"Generate resume";
   $("rerunCost").textContent=requestSummary(o,1);
-  $("rerunEstimate").textContent=estimate(o,1);
 }
+const rerunLabel=j=>j.keep_details?"Rerun":"Choose candidate";
 function askRerun(j){
+  if(!j.keep_details)return task(async()=>{
+    if((changedCandidate()||postings().some(p=>p.job||p.title||p.client))&&
+       !confirm("Replace the current form with this job posting and choose a candidate?"))return;
+    const data=await request("/queue/jobs/"+j.id);
+    await refreshPeople();
+    setPerson(null);
+    $("postings").replaceChildren();
+    addCard(data);
+    $("processing").value="standard";$("effort").value="low";
+    settings();screen("inputs");
+  });
   versionJob=j;
   $("rerunName").textContent=describe(j);
   $("rerunEffort").value="low";
   $("rerunProcessing").value="standard";
-  $("rerunKeepLabel").hidden=Boolean(j.generated&&!j.keep_details);
-  $("rerunKeep").checked=Boolean(j.keep_details);
   dialogError("rerunError",null);
   updateRerun();
   $("rerunDialog").showModal();
@@ -766,7 +749,7 @@ function jobCard(j) {
   const state={queued:"Queued",running:"Running",done:"Completed",
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
   status.append(el("span",state,"pill "+(issue(j)?"issue":j.state)),el("span",j.phase,"phase"));
-  if(j.state==="failed"&&j.phase?.includes("A generated field was empty, invalid or contained contact information.")){
+  if(j.keep_details&&j.state==="failed"&&j.phase?.includes("A generated field was empty, invalid or contained contact information.")){
     status.append(el("small","This older run did not save the rejected text or field name. Rerun starts a new paid attempt with Low reasoning by default."));
   }
   if(j.state==="running"){
@@ -803,7 +786,7 @@ function jobCard(j) {
       const data=await request("/queue/jobs/"+j.id);
       checks(data.result.fit,j);
     })));
-    actions.append(button("Rerun",()=>askRerun(j)));
+    actions.append(button(rerunLabel(j),()=>askRerun(j)));
     if(j.formats.includes("docx")) actions.append(button("Word",()=>task(()=>getFile(j,"docx"))));
   }else if(j.state==="queued"||j.state==="running"){
     if(j.phase!=="Saving files"&&!j.cancelling) {
@@ -811,8 +794,8 @@ function jobCard(j) {
       actions.append(button(remote?"Cancel whole batch":"Cancel",()=>task(()=>action(j,remote?"cancel-batch":"cancel"))));
     }
   }else{
-    actions.append(button("Rerun",()=>askRerun(j)));
-    if(j.generated)actions.append(button("Retry same settings",()=>task(()=>action(j,"retry"))));
+    actions.append(button(rerunLabel(j),()=>askRerun(j)));
+    if(j.generated&&j.keep_details)actions.append(button("Retry same settings",()=>task(()=>action(j,"retry"))));
   }
   actions.append(button("Delete",()=>askDelete(j),"danger"));
   const toggle=button(expanded.has(j.id)?"Less":"Details",()=>{
@@ -933,11 +916,9 @@ async function poll(){
     if(initial&&view==="inputs"&&!busy){
       initial=false;
       people=board.profiles;
-      fillPeople($("person"),people,"New candidate",person?.id);
-      if(!changedCandidate()&&!postings().some(p=>p.job||p.title||p.client)){
-        if(board.jobs.length)screen("board");
-        else if(!standalone()&&people.length)await task(()=>choosePerson(people[0].id,false));
-      }
+      if(!person&&changedCandidate())creating=true;
+      drawPerson();
+      if(board.jobs.length&&!changedCandidate()&&!postings().some(p=>p.job||p.title||p.client))screen("board");
     }
     if(view==="board")renderBoard();
   }catch{
@@ -975,7 +956,6 @@ setInterval(()=>{
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view==="board")poll();});
 cardsReady=true;drawPerson();
 request("/settings").then(s=>{
-  rates=s.rates||{};settings();
   $("key").hidden=s.configured;
 }).catch(e=>message(e.message));
 poll();
@@ -1021,6 +1001,7 @@ function renderScores(data){
 function show(data,j){
   result=data;saved=j;example=!j;
   $("rerunResult").hidden=$("deleteResult").hidden=!j;
+  if(j)$("rerunResult").textContent=rerunLabel(j);
   $("resultTitle").textContent=j?j.title+(j.client?" · "+j.client:""):"Resume review";
   $("timing").textContent=j?(j.hybrid?"Astra first draft · Sol review · ":"")+usage(j)+" · "+j.stem:"";
   $("again").textContent=j?"Back to dashboard":"Back to inputs";

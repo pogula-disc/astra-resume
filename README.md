@@ -1,12 +1,12 @@
 # Astra Resume
 
-Generate software engineering resumes from **one to 60 job descriptions**. Astra writes the work history and scores each resume against its posting.
+Generate software engineering resumes for one confirmed candidate from **one to 60 job descriptions**. Astra writes the summary, skills and responsibilities and scores each resume against its posting.
 
 [Preview the shared PDF template](examples/Resume-Template.pdf) · [Sample posting](examples/job.txt) · [CSV template](astra/static/jobs-template.csv)
 
 ## Fastest default
 
-1. Open **New batch**. Leave **Keep fixed details from a candidate profile** off. No upload, saved candidate or confirmation is needed.
+1. Open **New batch**. Select a saved candidate or use **+ New candidate** to enter details manually or import a resume. Review and confirm new profiles once. Generate stays disabled until a candidate is confirmed.
 2. Paste the full job posting, check its title and optionally enter the hiring client for the filename. Use **+ Add job**, file import or CSV for more postings.
 3. Keep **Standard** processing and **Low** reasoning. Click **Generate**. Astra automatically corrects fixable gaps or invalid output once.
 4. Once your jobs appear on the dashboard you can close the tab. Keep the server running for Standard and Fast. On macOS, `caffeinate -i python -m astra` helps prevent idle sleep.
@@ -22,15 +22,15 @@ Extra High remains available in the reasoning selector. It can take longer. With
 
 ## What gets generated
 
-By default the model receives the posting and target title. The app uses Alex Morgan and a sample email. Astra generates the employers, dates, education, projects, technical skills, professional summary and responsibilities. Astra chooses Software Engineer or Senior Software Engineer for generated job titles. The hiring client field names the export. It does not create a past job.
+Every new resume uses the selected candidate’s name. Clearing the selection preserves the job descriptions and disables generation. The offline example is separate from the live queue.
 
-Select **+ New candidate** to enter details manually. To reuse a candidate, enable **Keep fixed details from a candidate profile** and select a confirmed profile. The app sends client names, client locations, employment dates and education with the posting. It inserts contact details, separate Profile text and any manually supplied titles locally. The model scores the titles it proposes. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs.
+The app sends client names, client locations, employment dates and education with the posting and target title. It inserts contact details, separate Profile text and any manually supplied titles locally. The model scores the titles it proposes. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs. The optional hiring client names the export.
 
-**Rerun** starts fresh from the posting. Check the fixed details switch if needed. Older results remain available. Pending jobs from retired workflows are marked interrupted on upgrade to avoid sending old resume content. Use **Rerun** to replace them. Already submitted remote batches can still return their original results.
+**Rerun** uses the original candidate details and posting. For an older job without a candidate, **Choose candidate** reopens its posting, title and hiring client. Select or add a candidate before generating a new version. On upgrade, unassigned jobs waiting for submission are marked interrupted. Existing results remain available and provider batches already submitted can still return their original results.
 
 ## If a request finished but validation failed
 
-For a failed job, choose **Rerun**. Reruns default to Standard processing and Low reasoning with up to two paid requests. Discounted Batch uses one request per posting. If you used a saved profile, check that **Keep this job’s original contact, Profile, clients, dates and education** is selected. Both rerun and retry can incur charges.
+For a failed job with a candidate, choose **Rerun**. Reruns default to Standard processing and Low reasoning with up to two paid requests. Discounted Batch uses one request per posting. Both rerun and retry can incur charges.
 
 The app accepts search metrics such as NDCG@10 and Recall@K, preserves leading decimals and normalizes common spacing issues locally. A rejected field is identified by section and position without quoting its contents. If a usable role remains, the app can save a partial draft and explain omissions in the report. It withholds the score when the exported text differs materially from the scored version. Jobs can still fail when no usable responsibilities remain or roles cannot be matched safely to fixed clients.
 
@@ -86,7 +86,7 @@ python -m astra
 
 Reload the page at [127.0.0.1:8765](http://127.0.0.1:8765).
 
-## Optional saved details
+## Candidate profiles
 
 ### Add a candidate
 
@@ -155,12 +155,11 @@ The app binds to loopback for a single local user. Profiles, optional source sna
 
 Local generation routes require the `X-Astra: 1` header and explicit `"generated": true`. The previous API spelling remains supported. The old scoring code remains for compatibility with historical records and in-flight provider results.
 
-- `POST /queue/generate` takes a unique 32-character lowercase hexadecimal `request_id`, `generated` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges.
+- `POST /queue/profiles/{key}/generate` takes the confirmed profile’s `revision`, a unique 32-character lowercase hexadecimal `request_id`, `generated: true` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges. Posting-only routes reject requests before queueing.
 - Optional settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (defaults to true for Standard and Fast, false for Batch). API clients can explicitly send `improve: false` for a single request. Batch rejects `improve: true`.
 - `POST /candidate/manual` previews structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`.
-- `POST /queue/profiles/{key}/generate` adds a confirmed profile revision. This explicitly selects fixed details.
-- `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, optional settings and optional `keep_details`.
-- `POST /run` and `POST /run/live` accept a posting in `job` with the generation flag. The live route is connection-bound. Use the queue for background work.
+- `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, `keep_details: true` and optional settings. The original job must have candidate details.
+- `POST /run` and `POST /run/live` require a candidate resume in `resume`, a posting in `job`, the generation flag and `keep_details: true`. The live route is connection-bound. Use the queue for background work. For direct `POST /queue/batches` submissions, also supply `keep_details: true` and ensure the candidate name matches the resume.
 - `POST /queue/jobs/{key}/delete` requires explicit confirmation.
 
 Run `python -m unittest discover` for offline regression tests. Check browser JavaScript with `node --check astra/static/app.js`.

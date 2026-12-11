@@ -8,7 +8,6 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
 from docx import Document
 from fastapi.testclient import TestClient
@@ -16,6 +15,11 @@ from pypdf import PdfReader
 
 from astra import display, fictional, progress
 from astra.web import app
+from tests.test_queue import payload
+
+
+def submission():
+    return dict(payload(), generated=True, keep_details=True, postings=[dict(title="Engineer", job="Build services")])
 
 
 class ResumeLabels(unittest.TestCase):
@@ -45,8 +49,7 @@ class ResumeLabels(unittest.TestCase):
             self.assertIn(heading + "\n" + role, text)
 
         with TestClient(app, headers={"X-Astra": "1"}) as client:
-            client.post("/queue/generate", json=dict(generated=True, request_id=uuid4().hex,
-                        postings=[dict(title="Engineer", job="Build services")])).raise_for_status()
+            client.post("/queue/batches", json=submission()).raise_for_status()
             for _ in range(100):
                 item = client.get("/queue").json()["jobs"][0]
                 if item["state"] == "done":
@@ -96,8 +99,7 @@ class ResumeLabels(unittest.TestCase):
         self.enterContext(patch.object(progress, "execute", return_value=fictional.demo()))
         headers = {"X-Astra": "1"}
         with TestClient(app, headers=headers) as client:
-            response = client.post("/queue/generate", json=dict(
-                generated=True, request_id=uuid4().hex, postings=[dict(title="Engineer", job="Build services")]))
+            response = client.post("/queue/batches", json=submission())
             self.assertEqual(response.status_code, 202)
             for _ in range(100):
                 item = client.get("/queue").json()["jobs"][0]

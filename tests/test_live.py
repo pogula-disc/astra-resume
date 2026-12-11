@@ -95,7 +95,7 @@ class Live(unittest.TestCase):
         make = httpx.AsyncClient
         with patch("astra.progress.httpx.AsyncClient", side_effect=lambda **kw: make(
                 transport=httpx.MockTransport(handler), **kw)):
-            response = TestClient(app).post("/run/live", json=job(fictional=True, **options), headers={"X-Astra":"1"})
+            response = TestClient(app).post("/run/live", json=job(fictional=True, keep_details=True, **options), headers={"X-Astra":"1"})
         self.assertEqual(response.status_code, 200, response.text[:100])
         return calls, [json.loads(line) for line in response.iter_lines()]
 
