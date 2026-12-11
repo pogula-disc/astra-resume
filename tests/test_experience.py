@@ -15,7 +15,7 @@ from tests.test_prefill import SOURCE, suggestions
 from tests.test_queue import payload
 
 TODAY = date(2026, 12, 11)
-TOTAL = "12 years and 8 months"
+TOTAL = "12+ years"
 PHRASE = TOTAL + " of professional experience"
 
 
@@ -33,21 +33,26 @@ class CalendarMonths(unittest.TestCase):
 
     def test_duplicate_nested_concurrent_and_split_periods(self):
         self.assertEqual(duration("Jul 2020 – Jun 2021", "Jan 2020 – Dec 2020",
-                                  "Feb 2020 – Apr 2020", "Jan 2020 – Dec 2020"), "1 year and 6 months")
+                                  "Feb 2020 – Apr 2020", "Jan 2020 – Dec 2020"), "1+ years")
         self.assertEqual(duration("Jan 2023 – Mar 2023 / May 2023 – Jun 2023",
-                                  "Mar 2023 – Mar 2023"), "5 months")
+                                  "Mar 2023 – Mar 2023"), "less than 1 year")
 
     def test_inclusive_months_formats_and_future_cap(self):
-        self.assertEqual(duration("December 2026 – Current"), "1 month")
-        self.assertEqual(duration("01/2026 through 12/2026"), "1 year")
-        self.assertEqual(duration("Sept. ’25 to now"), "1 year and 4 months")
-        self.assertEqual(duration("2026-01-13 - 2026-04-02", "05/01/2026 – 05/31/2026"), "5 months")
-        self.assertEqual(duration("2026-11 – 2027-01", "Jan 2028 – Dec 2029"), "2 months")
-        self.assertEqual(duration("Jan 2025 – Jan 2026"), "1 year and 1 month")
+        self.assertEqual(duration("December 2026 – Current"), "less than 1 year")
+        self.assertEqual(duration("01/2026 through 12/2026"), "1+ years")
+        self.assertEqual(duration("Sept. ’25 to now"), "1+ years")
+        self.assertEqual(duration("2026-01-13 - 2026-04-02", "05/01/2026 – 05/31/2026"), "less than 1 year")
+        self.assertEqual(duration("2026-11 – 2027-01", "Jan 2028 – Dec 2029"), "less than 1 year")
+        self.assertEqual(duration("Jan 2025 – Jan 2026"), "1+ years")
+        for end, expected in (("Nov 2025", "9+ years"), ("Dec 2025", "10+ years"),
+                              ("Feb 2026", "10+ years"), ("Nov 2026", "10+ years"),
+                              ("Dec 2026", "11+ years")):
+            with self.subTest(end=end):
+                self.assertEqual(duration(f"Jan 2016 – {end}"), expected)
 
     def test_approximate_years_and_incomplete_history(self):
         self.assertEqual(duration("2019-2023"), "about 4 years")
-        self.assertEqual(duration("2020 – 2022", "Jan 2020 – Dec 2022"), "3 years")
+        self.assertEqual(duration("2020 – 2022", "Jan 2020 – Dec 2022"), "3+ years")
         for invalid in ("", "May 2015", "13/2022 - Present", "July 2024 – Feb 2024",
                         "unknown – 2012", "02/30/2017 – 12/31/2017"):
             with self.subTest(invalid=invalid):
@@ -67,7 +72,7 @@ class Summary(unittest.TestCase):
     def test_conflicting_tenure_is_replaced_without_changing_a_project_duration(self):
         fixed = fictional.fixed_details(SOURCE, as_of=TODAY)
         for wording in ("7 years of hands-on experience", "a decade of experience",
-                        "eight years", "10+ years and 2 months"):
+                        "eight years", "10+ years and 2 months", "12 years and 8 months of experience"):
             with self.subTest(wording=wording):
                 answer = draft({"fixed_roles": fixed["roles"], "fixed_education": fixed["education"]},
                                f"Engineer with {wording} in payments. Delivered a migration in 2 months.")
@@ -130,7 +135,7 @@ class BatchDate(unittest.IsolatedAsyncioTestCase):
             q.submit(Batch(**payload(), generated=True, keep_details=True, processing="batch"))
         key = q.dashboard()["jobs"][0]["id"]
         request = json.loads(request_line(key, q.job(key)))["body"]
-        phrase = "4 years and 8 months of professional experience"
+        phrase = "4+ years of professional experience"
         self.assertIn(phrase, request["instructions"])
         answer = fictional.example_answer()
         output = dict(type="message", content=[dict(type="output_text", text=answer.model_dump_json())])

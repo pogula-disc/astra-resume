@@ -52,9 +52,8 @@ def _covered(periods):
 
 
 def _duration(months):
-    years, remainder = divmod(months, 12)
-    return " and ".join(f"{n} {unit}" + ("s" if n != 1 else "")
-                        for n, unit in ((years, "year"), (remainder, "month")) if n)
+    years = months // 12
+    return f"{years}+ years" if years else "less than 1 year"
 
 
 def total_experience(roles, as_of=None):
@@ -87,4 +86,4 @@ def total_experience(roles, as_of=None):
     # Month information was omitted. Round the midpoint of the possible totals
     # to whole years and explicitly qualify it, never imply month precision.
     years = (low + high + 12) // 24
-    return "about " + _duration(years * 12) if years else "less than 1 year"
+    return f"about {years} " + ("year" if years == 1 else "years") if years else "less than 1 year"

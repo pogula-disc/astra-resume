@@ -34,6 +34,8 @@ Every new resume uses the selected candidate’s name. Clearing the selection pr
 
 **Total work experience** appears during candidate confirmation, on the saved candidate card and in the professional summary. Astra counts each calendar month worked once, including the first and last months of each role. It excludes gaps, education and future months. **Present** runs through the month you submit the job. Rerunning recalculates the total from the original work dates. The calculation runs locally without an extra API call.
 
+The displayed total uses completed years followed by **+**. For example, 12 years and 8 months becomes **12+ years**, and 10 years and 2 months becomes **10+ years**. Totals below one year display **less than 1 year**.
+
 Use month and year for every role, for example **Jan 2021 – Mar 2024**. For year-only dates, Astra labels the midpoint of the possible totals as an estimate rounded to whole years. If a range is missing or invalid, generation continues without a calculated total. Edit the candidate’s work dates to include it.
 
 The app sends client names, client locations, employment dates and education with the posting and target title. It inserts contact details, separate Profile text and any manually supplied titles locally. The model scores the titles it proposes. Old summaries, skills, responsibilities and previous job scores are excluded from the generation and scoring inputs. The optional hiring client names the export.
