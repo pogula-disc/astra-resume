@@ -107,6 +107,7 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
         inline = self.queue.progress([row["id"]])["jobs"][row["id"]]
         self.assertEqual(inline, dict(batch=row["batch"], state="done", score=95))
         self.assertEqual([r["service_tier"] for r in self.requests], ["fast"] * 2)
+        self.assertEqual([r["model"] for r in self.requests], ["gpt-6.3-astra"] * 2)
         self.assertEqual([r["reasoning"]["effort"] for r in self.requests], ["medium"] * 2)
         self.assertEqual([(t["score"], t["saved"]) for t in row["timings"]], [(95, True), (80, False)])
         self.assertEqual(sum(t["usd"] for t in row["timings"]), row["usd"])
@@ -137,8 +138,12 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
         item, = self.queue.dashboard()["jobs"]
         common = json.loads(self.queue.row(item["id"])["common"])
         common.pop("improve")
+        common["model"] = "gpt-6.2-astra"
+        info = json.loads(self.queue.row(item["id"])["info"])
+        info["model"] = common["model"]
         with self.queue.db:
             self.queue.db.execute("UPDATE batches SET common=? WHERE id=?", (json.dumps(common), item["batch"]))
+            self.queue.db.execute("UPDATE jobs SET info=? WHERE id=?", (json.dumps(info), item["id"]))
         self.replies = [("default", example_answer())]
         self.queue.closing = False
         self.queue.pump()
@@ -146,6 +151,8 @@ class SpeedQueue(unittest.IsolatedAsyncioTestCase):
         row, = self.queue.dashboard()["jobs"]
         self.assertEqual((row["state"], row["calls"], row["maximum"]), ("done", 1, 1))
         self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.requests[0]["model"], "gpt-6.3-astra")
+        self.assertEqual(row["model"], self.requests[0]["model"])
 
     async def test_default_and_low_rerun_remain_standard(self):
         self.replies = [("default", r) for r in (rewrite(), fixes(), verified())] * 2

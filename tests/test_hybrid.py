@@ -60,7 +60,7 @@ class Planning(unittest.TestCase):
         with patch("astra.engine.ask", side_effect=lambda *a, **kw: next(responses)) as ask:
             result = run(SOURCE, JD, IDS, match=True, hybrid=True)
         self.assertEqual([(c.kwargs["model"], c.kwargs["effort"]) for c in ask.call_args_list],
-                         [("gpt-6.2-sol","high"), ("gpt-6.2-astra","xhigh"), ("gpt-6.2-sol","high")])
+                         [("gpt-6.2-sol","high"), ("gpt-6.3-astra","xhigh"), ("gpt-6.2-sol","high")])
         self.assertIn("plan", result["fit"])
         self.assertNotIn("Correction", result["score_stages"])
 
@@ -125,7 +125,7 @@ class HybridQueue(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(job["usd"], .266)
         self.assertEqual([t["usd"] for t in job["timings"]], [.038,.152,.038,.038])
         self.assertEqual([t["model"] for t in job["timings"]], [r["model"] for r in requests])
-        self.assertEqual([r["model"] for r in requests],["gpt-6.2-sol","gpt-6.2-astra","gpt-6.2-sol","gpt-6.2-sol"])
+        self.assertEqual([r["model"] for r in requests],["gpt-6.2-sol","gpt-6.3-astra","gpt-6.2-sol","gpt-6.2-sol"])
         self.assertEqual([r["reasoning"]["effort"] for r in requests],["high","xhigh","high","high"])
         self.assertEqual([r["text"]["format"]["name"] for r in requests],
                          ["Plan","Revision","ReviewWithFixes","Verification"])

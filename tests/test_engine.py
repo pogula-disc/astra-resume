@@ -168,7 +168,7 @@ class Transport(unittest.TestCase):
                 {"type":"output_text","text":grade().model_dump_json()}]}]})
         self.assertEqual(ask(Review, "grade", {}).score, 100)
         body = post.call_args.kwargs["json"]
-        self.assertEqual(body["model"], "gpt-6.2-astra")
+        self.assertEqual(body["model"], "gpt-6.3-astra")
         self.assertEqual(body["reasoning"], {"effort":"xhigh"})
         self.assertFalse(body["store"])
         self.assertTrue(body["text"]["format"]["strict"])

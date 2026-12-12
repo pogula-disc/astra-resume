@@ -14,7 +14,7 @@ function button(text, fn, cls) {
 let view = "inputs", busy = false, board = null, result, saved = null, example = false;
 let profile = null, detectTimer, detection=0;
 let person=null, people=[], editing=false, creating=false, profileOnly=false, personChoice="";
-let bulkMode=false;
+let bulkMode=false, modelLabel="Astra";
 const singleEditor={tier:"standard", effort:"low", drafts:[]};
 const bulkEditor={tier:"batch", effort:"low", drafts:[]};
 const editor=()=>bulkMode?bulkEditor:singleEditor;
@@ -588,7 +588,7 @@ function settings(){
   $("batchSummary").hidden=!bulkMode||!n;
   $("savedOptions").hidden=!n;
   $("counts").textContent=profile?.name?"Candidate · "+profile.name:"Select a candidate to enable generation.";
-  $("model").textContent="GPT-6.2 Astra · "+effortNames[o.effort];
+  $("model").textContent=modelLabel+" · "+effortNames[o.effort];
   $("cost").textContent=requestSummary(o,n);
   $("batchSummary").textContent=n+(n===1?" posting":" postings")+" · "+tierNames[tier];
   $("run").textContent=(bulkMode?"Submit batch · "+n+(n===1?" resume":" resumes"):"Generate resume")+(fast?" · paid Fast":"");
@@ -1208,6 +1208,8 @@ if(!editor().tracker.hasJobs())addCard();
 cardsReady=true;refreshCards();drawPerson();
 request("/settings").then(s=>{
   $("key").hidden=s.configured;
+  modelLabel=s.model.replace(/^gpt-/,"GPT-").replace(/-astra$/," Astra");
+  settings();
 }).catch(e=>message(e.message));
 request("/queue/profiles").then(list=>{
   if(!initial||view!=="inputs"||busy)return;

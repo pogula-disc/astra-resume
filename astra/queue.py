@@ -19,7 +19,7 @@ from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
 from .fictional import CANDIDATE_REQUIRED, fixed_details
 from .layout import Layout, PRIVATE, inspect
-from .model import AXES, MODEL, TARGET, ServiceError
+from .model import AXES, LEGACY_ASTRA, TARGET, ServiceError, request_model
 from .manual import ManualProfile
 
 PDF_LOCK = threading.Lock()
@@ -251,7 +251,7 @@ class Queue:
             item = dict(r)
             item.update(json.loads(item.pop("info")))
             item["day"] = item["folder"][:10]
-            item.setdefault("model", MODEL)
+            item.setdefault("model", LEGACY_ASTRA)
             item.setdefault("processing", "standard")
             # Original multi-posting jobs predate the bulk flag.
             size = item.pop("siblings")
@@ -396,7 +396,7 @@ class Queue:
         common = json.loads(row["common"])
         if common.get("fictional") and not common.get("keep_details"):
             raise ValueError(CANDIDATE_REQUIRED)
-        info = dict(status("Waiting to retry"), model=common.get("model", MODEL),
+        info = dict(status("Waiting to retry"), model=request_model(common.get("model")),
                     processing=common.get("processing", "standard"), effort=common.get("effort"),
                     hybrid=common.get("hybrid", False), simulation=common.get("simulation", False) or common.get("fictional", False),
                     fictional=common.get("fictional", False), keep_details=common.get("keep_details", False),
@@ -424,8 +424,7 @@ class Queue:
             info = json.loads(row["info"])
             if key in self.tasks or info.get("processing") == "batch":
                 continue
-            info.update(phase="Starting")
-            info.setdefault("model", MODEL)
+            info.update(phase="Starting", model=request_model(info.get("model")))
             info.setdefault("processing", "standard")
             with self.db:
                 self.db.execute("UPDATE jobs SET state='running',started=?,info=? WHERE id=?",
@@ -491,6 +490,7 @@ class Queue:
         row = self.row(key)
         common = json.loads(row["common"])
         common.pop("candidate")
+        common["model"] = request_model(common.get("model"))
         processing = common.pop("processing", "standard")
         previous = common.pop("previous", None)
         manual = common.pop("manual", None)

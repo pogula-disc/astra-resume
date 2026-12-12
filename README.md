@@ -22,7 +22,7 @@ The two pages keep their job descriptions, processing choices, reasoning setting
 
 | Setting | Requests per posting | Purpose |
 | --- | ---: | --- |
-| Standard (default) | 1–2 | GPT-6.2 Astra writes and self-scores the resume. One automatic correction is available when needed. |
+| Standard (default) | 1–2 | GPT-6.3 Astra writes and self-scores the resume. One automatic correction is available when needed. |
 | Paid Fast processing | 1–2 | Apply the same correction rules using the selected priority tier. Access and speed vary. |
 | Discounted Batch | 1 | Submit asynchronously for lower rates when turnaround can take up to 24 hours. |
 
@@ -88,6 +88,8 @@ Open [127.0.0.1:8765](http://127.0.0.1:8765). Choose **View offline example** to
 On Windows PowerShell, create the environment with `py -3.12 -m venv .venv`, activate with `.\.venv\Scripts\Activate.ps1`, install the same requirements, and create a plain text `.env` using the example. Launch with `python -m astra`.
 
 ## Update an existing installation
+
+New resumes, corrections, reruns and local retries use [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) (`gpt-6.3-astra`) by default. The existing API key works if its project has access. Previously submitted OpenAI batches finish on their original model. Saved resumes retain their original model labels.
 
 Let any active Standard or Fast jobs finish before restarting. Back up your export folder if you have other tools that rely on the old paths. In the terminal running the app, press Ctrl+C once and wait for it to exit. From the existing project folder run the following commands. Your ignored local `.env` stays in place.
 

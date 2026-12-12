@@ -4,11 +4,13 @@ import os
 import tempfile
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 
 from astra import dates, pricing, remote
 from astra.batches import Batch, Controls
+from astra.fictional import example_answer
 from astra.queue import Queue
 from tests.test_live import answer, frame
 from tests.test_queue import payload, until
@@ -33,6 +35,7 @@ class Costs(unittest.TestCase):
 
     def test_cache_and_missing_data(self):
         usage = dict(USAGE,input_tokens_details=dict(cached_tokens=2000,cache_write_tokens=1000))
+        self.assertAlmostEqual(pricing.estimate("gpt-6.3-astra","batch",usage), .0694)
         self.assertAlmostEqual(pricing.estimate("gpt-6.2-astra","batch",usage), .0694)
         self.assertIsNone(pricing.estimate("gpt-6-luna","standard",{}))
         self.assertIsNone(pricing.estimate("gpt-6-luna","standard",dict(usage,input_tokens=272001)))
@@ -168,6 +171,39 @@ class BatchAPI(unittest.IsolatedAsyncioTestCase):
         await self.finished()
         self.assertEqual([r["state"] for r in self.rows()],["failed","done"])
         self.assertEqual(self.calls.count(("POST","/v1/batches")),1)
+
+    async def test_astra_upgrade_only_rebuilds_unsubmitted_batch_inputs(self):
+        for phase in ("uploaded", "submitted"):
+            self.calls.clear()
+            self.q.closing = True
+            batch = self.q.submit(Batch(**payload(), generated=True, keep_details=True, processing="batch"))
+            key, = self.q.job_ids(batch)
+            row = self.q.row(key)
+            group = uuid4().hex
+            common = dict(json.loads(row["common"]), model="gpt-6.2-astra")
+            info = dict(json.loads(row["info"]), model=common["model"], group=group)
+            remote_id = "batch_123" if phase == "submitted" else None
+            with self.q.db:
+                self.q.db.execute("UPDATE batches SET common=? WHERE id=?", (json.dumps(common), batch))
+                self.q.db.execute("UPDATE jobs SET state='running',info=? WHERE id=?", (json.dumps(info), key))
+                self.q.db.execute("INSERT INTO remote_groups(id,phase,created,input_id,remote_id) VALUES (?,?,0,?,?)",
+                                  (group, phase, "file_original", remote_id))
+            self.outputs = [result(key)]
+            self.outputs[0]["response"]["body"]["output"][0]["content"][0]["text"] = example_answer().model_dump_json()
+            self.batch.update(status="completed", output_file_id="file_out")
+            self.q.closing = False
+            self.q.pump()
+            await self.finished()
+            saved = next(job for job in self.rows() if job["id"] == key)
+            self.assertEqual((saved["state"], saved["usd"]), ("done", .076))
+            if phase == "submitted":
+                self.assertFalse(any(method == "POST" for method, _ in self.calls))
+                self.assertEqual(saved["model"], "gpt-6.2-astra")
+            else:
+                self.assertEqual(self.calls.count(("POST", "/v1/batches")), 1)
+                self.assertEqual(self.creation["input_file_id"], "file_123")
+                self.assertIn(b"gpt-6.3-astra", self.upload)
+                self.assertEqual(saved["model"], "gpt-6.3-astra")
 
     async def test_uncertain_creation_reconciled(self):
         self.lose_reply=True

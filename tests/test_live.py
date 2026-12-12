@@ -119,7 +119,7 @@ class Live(unittest.TestCase):
         revised.review.deductions = []
         replies = [httpx.Response(200, content=b"".join(frames(m))) for m in (example_answer(), revised)]
         calls, events = self.post(replies)
-        self.assertEqual([c["model"] for c in calls], ["gpt-6.2-astra"]*2)
+        self.assertEqual([c["model"] for c in calls], ["gpt-6.3-astra"]*2)
         self.assertEqual([c["service_tier"] for c in calls], ["default"]*2)
         self.assertEqual([c["reasoning"]["effort"] for c in calls], ["low"]*2)
         self.assertEqual([e["number"] for e in events if e["type"]=="call"], [1,2])

@@ -14,7 +14,7 @@ import httpx
 
 from . import pricing
 from .engine import workflow
-from .model import ServiceError, parse, request_parts, check_status
+from .model import LEGACY_ASTRA, ServiceError, parse, request_model, request_parts, check_status
 
 API = "https://api.openai.com/v1"
 POLL = 60
@@ -98,6 +98,8 @@ class RemoteBatches:
     def announce(self, gid, phase, detail=""):
         group = self.group(gid)
         for key, info in self.members(gid).items():
+            if group["phase"] == "new":
+                info["model"] = request_model(info.get("model"))
             if info["phase"] != phase:
                 info["events"] = (info["events"] + [[time.time(), phase]])[-40:]
             info.update(phase=phase, detail=detail, remote_id=group["remote_id"],
@@ -219,6 +221,10 @@ class RemoteBatches:
             if self.q.settings()["pause"]:
                 self.announce(gid, "Waiting for queue to resume")
                 return
+            # Only rebuild files that have never reached the billable submission step.
+            if group["phase"] == "uploaded" and any(i.get("model") == LEGACY_ASTRA for i in members.values()):
+                self.set_phase(gid, "new", input_id=None)
+                group = self.group(gid)
         if group["phase"] == "new":
             self.announce(gid, "Uploading the OpenAI Batch input")
             try:

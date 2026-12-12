@@ -1,12 +1,14 @@
 """Published global short-context USD estimates. Provider billing remains authoritative."""
 from typing import Literal
 
-ModelName = Literal["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
+from .model import LEGACY_ASTRA, MODEL
+
+ModelName = Literal["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
 Processing = Literal["standard", "fast", "batch"]
 
 # Uncached input, cached input reads, output per million tokens, Standard.
 RATES = {
-    "gpt-6.2-astra": (8, .40, 40),
+    MODEL: (8, .40, 40),
     "gpt-6.2-sol": (2, .10, 10),
     "gpt-6.1-terra": (1, .05, 5),
     "gpt-6-luna": (.10, .01, .50),
@@ -23,7 +25,8 @@ def estimate(model, processing, usage):
         return None
     if cached + written > incoming or incoming > 272000:
         return None
-    inp, read, out = RATES[model]
+    # Already submitted batches can still return usage under the old model ID.
+    inp, read, out = (8, .40, 40) if model == LEGACY_ASTRA else RATES[model]
     multiplier = {"standard": 1, "fast": 2, "batch": .5}.get(processing)
     if multiplier is None:
         return None

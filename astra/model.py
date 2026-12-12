@@ -8,11 +8,17 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-MODEL = "gpt-6.2-astra"
+MODEL = "gpt-6.3-astra"
+LEGACY_ASTRA = "gpt-6.2-astra"
 EFFORT = "xhigh"
 TARGET = 99
 AXES = ("Machine", "Recruiter", "Engineering")
 Axis = Literal["Machine", "Recruiter", "Engineering"]
+
+
+def request_model(saved):
+    """Resolve old local queue settings before starting a new request."""
+    return MODEL if saved in (None, LEGACY_ASTRA) else saved
 
 
 class Strict(BaseModel):

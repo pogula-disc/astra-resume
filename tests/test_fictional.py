@@ -118,6 +118,7 @@ class CandidateGeneration(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate"):
             request_line("legacy", job.model_copy(update={"keep_details": False}))
         body = json.loads(request_line("test", job))["body"]
+        self.assertEqual(body["model"], "gpt-6.3-astra")
         fixed = fictional.fixed_details(SOURCE)
         self.assertEqual(json.loads(body["input"]), {"posting": "Payments", "fixed_roles": fixed["roles"],
                                                      "fixed_education": fixed["education"]})

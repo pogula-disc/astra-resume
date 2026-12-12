@@ -156,6 +156,8 @@ class SavedProfiles(unittest.TestCase):
             self.assertNotEqual(first, second)
             jobs = {j["id"]: j for j in c.get("/queue").json()["jobs"]}
             self.assertEqual(set(jobs), {first, second})
+            self.assertEqual(c.get("/settings").json()["model"], "gpt-6.3-astra")
+            self.assertEqual({j["model"] for j in jobs.values()}, {"gpt-6.3-astra"})
             self.assertNotEqual(jobs[first]["folder"], jobs[second]["folder"])
             self.assertFalse(any(j["bulk"] for j in jobs.values()))
             self.assertEqual((jobs[first]["processing"], jobs[first]["effort"]), ("standard", "low"))
