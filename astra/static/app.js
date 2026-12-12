@@ -16,7 +16,7 @@ let profile = null, detectTimer, detection=0;
 let person=null, people=[], editing=false, creating=false, profileOnly=false, personChoice="";
 let bulkMode=false, modelLabel="Astra";
 const singleEditor={tier:"standard", effort:"low", drafts:[]};
-const bulkEditor={tier:"batch", effort:"low", drafts:[]};
+const bulkEditor={tier:"economy", effort:"low", drafts:[]};
 const editor=()=>bulkMode?bulkEditor:singleEditor;
 const submittedRows=() => $(bulkMode?"bulkJobs":"submittedJobs");
 const expanded = new Set();
@@ -142,10 +142,15 @@ function refreshCards() {
   if(cardsReady)settings();
   if(!bulkMode)return;
   $("addJob").disabled = all.length >= 60;
+  const seen=new Map();
   all.forEach((c,i)=>{
     const title = c.querySelector(".title").value.trim();
     const client = c.querySelector(".client").value.trim();
-    c.querySelector("summary").textContent = (i+1) + ". " + (title || "New job") + (client ? " · " + client : "");
+    const description=c.querySelector(".job").value.trim().toLowerCase().replace(/\s+/g," ");
+    const repeat=seen.get(description);
+    if(description&&!repeat)seen.set(description,i+1);
+    c.querySelector("summary").textContent = (i+1) + ". " + (title || "New job") + (client ? " · " + client : "") +
+      (repeat?" · Repeat of job "+repeat+" · fresh resume":"");
     c.querySelector("button").disabled = all.length === 1;
   });
 }
@@ -568,19 +573,18 @@ $("inspect").onclick=()=>{
 };
 $("confirm").onchange=count;
 const usd=n=>"$"+n.toFixed(n>0&&n<.01?5:n<1?4:2);
-const tierNames={standard:"Standard",fast:"OpenAI Fast",batch:"OpenAI Batch"};
+const tierNames={standard:"Standard",fast:"OpenAI Fast",economy:"Economy · 2h",batch:"OpenAI Batch"};
 const effortNames={low:"Low",medium:"Medium",high:"High",xhigh:"Extra High"};
 function options(processing,effort){
-  return {generated:true,keep_details:true,processing,effort,improve:processing!=="batch"};
+  return {generated:true,keep_details:true,processing,effort,improve:true};
 }
-function requestSummary(o,n){
-  if(!o.improve)return n+" paid Batch request"+(n===1?"":"s")+" · one per resume.";
+function requestSummary(n){
   return n+"–"+(2*n)+" paid requests. Astra makes a second call only for fixable gaps or invalid output.";
 }
 function settings(){
-  const tier=$("processing").value, batch=tier==="batch", fast=tier==="fast";
+  const tier=$("processing").value, economy=tier==="economy", fast=tier==="fast";
   $("fastNotice").hidden=!fast;
-  $("batchNotice").hidden=!batch;
+  $("batchNotice").hidden=!economy;
   const o=options(tier,$("effort").value),n=cards().length;
   $("goSettings").hidden=!n||!reusable();
   $("run").hidden=!n||(!reusable()&&profileOnly);
@@ -589,7 +593,7 @@ function settings(){
   $("savedOptions").hidden=!n;
   $("counts").textContent=profile?.name?"Candidate · "+profile.name:"Select a candidate to enable generation.";
   $("model").textContent=modelLabel+" · "+effortNames[o.effort];
-  $("cost").textContent=requestSummary(o,n);
+  $("cost").textContent=requestSummary(n);
   $("batchSummary").textContent=n+(n===1?" posting":" postings")+" · "+tierNames[tier];
   $("run").textContent=(bulkMode?"Submit batch · "+n+(n===1?" resume":" resumes"):"Generate resume")+(fast?" · paid Fast":"");
 }
@@ -664,8 +668,8 @@ function setEditor(bulk){
     bulkMode=bulk;
     $("postings").replaceChildren(...editor().drafts);
     editor().drafts=[];
-    if(bulk)$("processing").prepend(new Option("OpenAI Batch · discounted","batch"));
-    else $("processing").querySelector('[value="batch"]')?.remove();
+    if(bulk)$("processing").prepend(new Option("Economy · 2-hour background","economy"));
+    else $("processing").querySelector('[value="economy"]')?.remove();
     $("processing").value=editor().tier;
     $("effort").value=editor().effort;
   }
@@ -891,7 +895,7 @@ function updateRerun(){
   const o=rerunOptions(), fast=o.processing==="fast";
   $("rerunFastNotice").hidden=!fast;
   $("startRerun").textContent=fast?"Generate resume · paid Fast":"Generate resume";
-  $("rerunCost").textContent=requestSummary(o,1);
+  $("rerunCost").textContent=requestSummary(1);
 }
 const rerunLabel=j=>j.keep_details?"Rerun":"Choose candidate";
 function askRerun(j){
@@ -940,7 +944,7 @@ function compareRerun(j,previous){
       " · "+(v.usd==null?"Cost unavailable":"Est. "+usd(v.usd))+" · Internal score "+v.score));
     panel.append(row);
   }
-  panel.append(el("small","Review both resumes against the posting. Different models can score the same text differently. A rerun can use earlier wording as a suggestion."));
+  panel.append(el("small","Review both resumes against the posting. Different models can score the same text differently."));
   return panel;
 }
 function timingDetails(j){
@@ -977,6 +981,7 @@ function jobCard(j) {
   const main=el("div","","jobMain");
   const identity=el("div");
   identity.append(el("strong",j.title),el("small",j.client||"No client specified","clientName"));
+  if(j.duplicate)identity.append(el("small","Repeat posting · new resume"));
   const status=el("div","","jobState");
   const state={queued:"Queued",running:"Running",done:"Completed",
     interrupted:"Interrupted",failed:"Failed",cancelled:"Cancelled"}[j.state];
@@ -984,9 +989,12 @@ function jobCard(j) {
   if(j.keep_details&&j.state==="failed"&&j.phase?.includes("A generated field was empty, invalid or contained contact information.")){
     status.append(el("small","This older run did not save the rejected text or field name. Rerun starts a new paid attempt with Low reasoning by default."));
   }
+  if(j.deadline&&(j.state==="queued"||j.state==="running")){
+    status.append(el("small","Deadline "+new Date(j.deadline*1000).toLocaleTimeString()));
+  }
   if(j.state==="running"){
     const active=j.timings?.at(-1);
-    if(active&&!active.ended){
+    if(active&&!active.ended&&!(j.processing==="economy"&&j.calls===1)){
       const stage=el("small",active.first_text?"Receiving text · ":"Waiting for first text · ");
       stage.append(elapsedLabel(active.started,null));status.append(stage);
     }
@@ -1027,7 +1035,7 @@ function jobCard(j) {
     }
   }else{
     actions.append(button(rerunLabel(j),()=>askRerun(j)));
-    if(j.generated&&j.keep_details)actions.append(button("Retry same settings",()=>task(()=>action(j,"retry"))));
+    if(j.generated&&j.keep_details&&j.processing!=="batch")actions.append(button("Retry same settings",()=>task(()=>action(j,"retry"))));
   }
   actions.append(button("Delete",()=>askDelete(j),"danger"));
   const toggle=button(expanded.has(j.id)?"Less":"Details",()=>{
@@ -1120,7 +1128,7 @@ function renderBoard() {
   $("sync").textContent=online?"● Connected · updates every 2 seconds":"Reconnecting to local server…";
   $("directory").textContent=board.directory;
   if(!dirtyLimit&&document.activeElement!==$("parallel")) $("parallel").value=board.parallel;
-  $("workerNote").textContent="Up to "+board.parallel+" Standard or Fast jobs run at once. Pausing holds new starts. Submitted work can still be billed.";
+  $("workerNote").textContent="Up to "+board.parallel+" Standard or Fast jobs run at once. Economy runs separately. Pausing holds new starts and keeps existing deadlines.";
   $("pause").textContent=board.pause?"Resume queue":"Pause queue";
   if(board.pause&&$("pauseReason").hidden)$("queueSettings").open=true;
   $("pauseReason").textContent=board.pause;$("pauseReason").hidden=!board.pause;

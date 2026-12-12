@@ -151,6 +151,8 @@ class DirectTest(Job):
 
 
 def require_fictional(body):
+    if getattr(body, "processing", None) == "batch":
+        raise ValueError("Refresh the page and select Economy, Standard or Fast for batch processing.")
     if not body.fictional:
         raise ValueError("Refresh the dashboard or send generated=true to use the resume generator.")
 
@@ -362,6 +364,8 @@ async def change(key: str, action: Literal["cancel", "retry", "cancel-batch"]):
         queue.cancel(key)
     else:
         require_key()
+        if json.loads(queue.row(key)["info"]).get("processing") == "batch":
+            raise ValueError("Use Rerun or create a new Economy batch for this older job.")
         if not queue.job(key).fictional:
             raise ValueError("Use Rerun to generate a new resume.")
         queue.retry(key)

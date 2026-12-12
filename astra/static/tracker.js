@@ -34,7 +34,9 @@ function jobTracker({request, openJob, visible, onChange, clock, bulk}) {
     summary.textContent=job.title;
     const meta=document.createElement("small");
     meta.textContent=[job.client,job.candidate].filter(Boolean).join(" · ");
-    summary.append(meta);
+    const note=document.createElement("small");
+    note.hidden=true;
+    summary.append(meta,note);
     const description=document.createElement("p");
     description.textContent=job.job;
     details.append(summary,description);
@@ -49,7 +51,7 @@ function jobTracker({request, openJob, visible, onChange, clock, bulk}) {
     badge.append(label,stats);
     badge.onclick=()=>openJob(bulk?job.batch:"",id);
     row.append(details,badge);
-    const entry={row,badge,label,draft,timer,title:job.title};
+    const entry={row,badge,label,draft,timer,note,title:job.title};
     rows.set(id,entry);
     return entry;
   }
@@ -63,6 +65,7 @@ function jobTracker({request, openJob, visible, onChange, clock, bulk}) {
       return "Batch";
     }
     if(job.calls>1)return job.draft_score==null?"Correcting":"Improving";
+    if(job.processing==="economy")return job.phase==="Waiting for OpenAI"?"Waiting":"Economy";
     return job.calls?"Writing":"Starting";
   }
   function update(entry, job, paused){
@@ -73,6 +76,9 @@ function jobTracker({request, openJob, visible, onChange, clock, bulk}) {
       state==="queued"?(paused?"Paused":"Queued"):
       ({failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted"})[state]||"Details";
     entry.active=state==="queued"||state==="running";
+    const deadline=entry.active&&job.deadline?"Deadline "+new Date(job.deadline*1000).toLocaleTimeString():"";
+    entry.note.textContent=[job.duplicate?"Repeat posting · new resume":"",deadline].filter(Boolean).join("\n");
+    entry.note.hidden=!entry.note.textContent;
     entry.started=state==="running"?performance.now()-job.elapsed*1000:null;
     timer.textContent=state==="running"?clock(job.elapsed):"";
     const firstScore=text==="Improving"?job.draft_score+"/100":"";

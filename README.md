@@ -12,21 +12,21 @@ Generate a software engineering resume for one candidate and one job. A separate
 4. Follow progress and the score beside the posting. Choose **+ New resume** to start another while the first runs. Each submission has an independent job ID, score, cancellation, history and export folder.
 5. Click a status or score to open that job’s expanded dashboard details. Use **Back to resume** to return to the form. **Dashboard** opens the full queue. From there, open a resume in the browser, download Word or PDF, or select **Review** for the scores and report.
 
-You can close the tab once the jobs show a status. Keep the server running for Standard and Fast. On macOS, `caffeinate -i python -m astra` helps prevent idle sleep.
+You can close the tab once the jobs show a status. Keep the server running and the computer awake for all processing modes. On macOS, `caffeinate -i python -m astra` helps prevent idle sleep.
 
 ## Batch processing
 
-Open **Batch processing** in the top navigation. Select a candidate, then use **+ Add job**, **Upload job files** or **Import CSV**. OpenAI Batch is preselected here for discounted processing. For immediate processing of multiple postings, choose Standard or Fast. Review the count and select **Submit batch**. Each result has its own progress and score.
+Open **Batch processing** in the top navigation. Select a candidate, then use **+ Add job**, **Upload job files** or **Import CSV**. **Economy · 2-hour background** is the default on this page. For immediate processing of multiple postings, choose Standard or Fast. Review the count and select **Submit batch**. Each result has its own progress and score.
 
 The two pages keep their job descriptions, processing choices, reasoning settings and progress lists separate. Switching pages never submits a draft. The individual form and rerun dialog offer Standard and Fast only.
 
 | Setting | Requests per posting | Purpose |
 | --- | ---: | --- |
-| Standard (default) | 1–2 | GPT-6.3 Astra writes and self-scores the resume. One automatic correction is available when needed. |
+| Standard (individual default) | 1–2 | GPT-6.3 Astra writes and self-scores the resume. One automatic correction is available when needed. |
 | Paid Fast processing | 1–2 | Apply the same correction rules using the selected priority tier. Access and speed vary. |
-| Discounted Batch | 1 | Submit asynchronously for lower rates when turnaround can take up to 24 hours. |
+| Economy (batch default) | 1–2 | First draft at 30% below Standard token rates. One immediate Standard correction if needed. Both steps share a two-hour deadline. |
 
-Extra High remains available in the reasoning selector. It can take longer. For 60 postings, discounted processing uses 60 paid requests. Standard or Fast can use 60–120. The second request includes feedback and can use a different number of tokens. Estimated costs depend on token usage. See [API pricing](https://openai.com/api/pricing/) before large runs.
+Extra High remains available in the reasoning selector. It can take longer. For 60 postings, allow for 60–120 paid generation requests. The second request includes feedback and can use a different number of tokens. Estimated costs depend on token usage. See [API pricing](https://openai.com/api/pricing/) before large runs.
 
 ## What gets generated
 
@@ -52,7 +52,7 @@ Older failed jobs that only recorded a generic error lack the discarded response
 
 ## Scores and limits
 
-Standard and Fast apply the same rules to new jobs and reruns. Both calls use the selected model, reasoning level and processing tier.
+All modes keep the same scoring rules, model and reasoning level across both calls. Economy switches to Standard pricing for corrections.
 
 - A valid 100 or a result with only unfixable deductions finishes after one call.
 - A fixable deduction or a completed response that fails resume or score validation triggers one correction. No third call is made.
@@ -135,7 +135,7 @@ Select **Enter manually** to edit the extracted contact details, profile, roles 
 - Up to **60 queued plus running jobs** across both pages. Completed jobs remain available and free up queue slots.
 - Standard and Fast share **four concurrent jobs** by default. Expand **Queue controls and usage** on the dashboard and change **Parallel jobs** to any value from 1 to 60 and click **Apply**. The setting persists. Actual throughput depends on account limits and response time. Reducing the limit lets active jobs finish first.
 - The dashboard refreshes every two seconds while visible. Filter by date, status, candidate, title or client. When grouped jobs exist, the **Show** menu offers individual resumes or a specific group. **Open resume** opens a clean reading and printing view in a new browser tab. Use **View PDF** for the exported layout in supported browsers, or download Word or PDF directly. No external document viewer or new model request is needed. Expand **Details** for the activity history, downloads and optional **Reuse fixed details**. Open **Review** for the scores and resume. The detailed evaluation remains available as a separate report download under **Details**.
-- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops one queued job or running Standard or Fast job. OpenAI Batch has a separate group cancellation control. Submitted API work may still be billed. **Retry same settings** repeats the original processing, reasoning and correction settings. **Rerun** lets you change those settings and keeps the earlier job in your history.
+- **Pause queue** prevents new starts while active jobs finish. **Cancel** stops a single job. For an active Economy draft, Astra also requests cancellation from OpenAI. Pausing leaves the Economy deadline unchanged. Submitted API work may still be billed. **Retry same settings** repeats the original processing, reasoning and correction settings. **Rerun** lets you change those settings and keeps the earlier job in your history.
 - Queued jobs survive a server restart and resume unless paused. Interrupted Standard and Fast requests require a manual retry to avoid duplicate charges. Results already saved before export are formatted locally on recovery. Completed reviews survive restarts.
 - If a Standard or Fast API call returns HTTP 401, 403, 404 or 429, new starts pause. Check credentials, billing and rate limits, lower concurrency if needed, then resume and retry affected jobs. A failed provider request is never silently repeated.
 
@@ -144,7 +144,7 @@ Select **Enter manually** to edit the extracted contact details, profile, roles 
 - The status menu shows **All statuses**, **Queued**, **Running**, **Completed**, **Failed**, **Interrupted** and **Cancelled**. Scores and review warnings stay on each job. A finished resume with a warning appears under **Completed**.
 - **Delete** is available on every job. Confirm to permanently remove its local history, drafts and tracked files, including edits saved at those paths. Move any files you want to keep first. Missing exports are skipped. If a filesystem error interrupts deletion, correct the problem and retry.
 - Deleting a queued job removes it from the queue. Deleting a running Standard or Fast job stops its local worker. Work already sent to OpenAI may still be billed.
-- For OpenAI Batch, deletion excludes the job from pending submissions. If already submitted, Astra discards that job’s result and keeps other pending jobs running. When you delete the last pending job, Astra requests cancellation of the submitted batch. Keep the server running while it contacts OpenAI. Charges may still apply.
+- Deleting an active Economy draft requests cancellation for just that posting. Keep the server running while it contacts OpenAI. Charges may still apply.
 - When the last job in a batch is deleted, the batch copy of its source is removed. Its saved candidate profile remains available. Other batches, including reruns with their own copy of the source, remain independent. Separate downloads, backups, provider records and incurred charges remain. Dashboard cost totals cover retained jobs.
 
 ### Files and downloads
@@ -163,15 +163,19 @@ On the first restart after updating, Astra moves recognized older batch folders 
 
 Previously saved files keep their original paths on disk. The dashboard and new downloads use the current naming format. Unsafe characters are removed and very long components shortened. Download individual files or choose a ZIP containing up to 60 matching completed jobs in Word, PDF, text, reports or all formats. Separate submission folders prevent duplicate ZIP names. If an export format fails, the dashboard flags it and keeps the reviewed result and remaining formats.
 
-### How discounted Batch works
+### How Economy works
 
-1. On **Batch processing**, select **OpenAI Batch** and submit the postings. Astra uploads a JSONL request file. Your project needs access to the chosen model, Responses, Files and Batches, including reading results. OpenAI schedules these jobs independently of the local parallel setting.
-2. Wait for the OpenAI batch ID to appear on the dashboard before stopping the server. Once accepted, the batch runs even if your computer sleeps. Keep the local queue database. Restart with the same project key within seven days to collect results before the output files expire.
-3. While running, the app checks OpenAI about once a minute and shows group counts. When the batch ends, it matches results to postings by ID, validates the response and saves each valid result locally. There is no streaming preview during remote processing.
-4. Pausing holds new submissions. **Cancel whole batch** requests cancellation for the entire submitted group. Cancellation can take time. Completed requests can still be billed. Expired or cancelled batches may return partial results. Check individual job statuses.
-5. On restart the app reconnects to existing batches. If a submission reply was lost, it checks OpenAI for the original before marking an unresolved submission interrupted. Verify the input file ID in your OpenAI project before manually retrying. A retry may incur another charge. There is no automatic switch to Standard.
+1. The two-hour clock starts when you submit the group. All postings in the group share the deadline shown beside each active job. Each posting gets its own [background response](https://developers.openai.com/api/docs/guides/background) using GPT-6.3 Astra with a `2h` completion window. Your OpenAI project needs access to this feature. The local **Parallel jobs** setting only controls Standard and Fast jobs.
+2. OpenAI targets two hours for the first response from acceptance. Completion time can vary. Astra checks each request independently about every 12 seconds. Keep the app running for retrieval, immediate corrections and local exports. You can close the browser tab.
+3. As soon as a draft needs correction, Astra starts one Standard request without waiting for the rest of the group. The correction has up to 15 minutes or the time remaining before the original deadline, whichever is shorter. Costs use the reported token counts and the rate for each step.
+4. At the deadline Astra stops waiting, requests cancellation of any outstanding background draft and saves the best usable version already received. If none arrived, the job is marked failed. A manual **Retry same settings** starts a fresh paid attempt with a new deadline. Astra never automatically resubmits an unconfirmed paid request.
+5. After a restart Astra resumes polling saved response IDs within the original deadline. If a correction was interrupted and a draft was saved, Astra recovers it locally. Previously submitted provider batches can finish under their original terms. Older batches still waiting for submission are marked interrupted.
 
-**Privacy for Batch.** Requests include the same model input as Standard. Batch also stores uploaded and generated files with OpenAI. The app requests expiry after two days for input and seven days for output and error files, measured from each file’s creation. These settings do not remove local history or control all provider records. Batch is incompatible with Zero Data Retention. Check [data controls and residency](https://developers.openai.com/api/docs/guides/your-data) before uploading sensitive material.
+**Repeat postings.** Astra compares descriptions within the submission and against retained jobs for that candidate, ignoring capitalization and extra whitespace. Matching titles alone do not count. Each new submission gets a fresh generation, score and export even if the posting repeats. Replaying the same request ID after a network error returns the existing receipt to avoid billing twice.
+
+**Prompt caching.** For GPT-6.3 Astra, only the shared instructions and fixed role and education data are marked for [30-minute prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching). Postings and correction text follow that boundary. OpenAI applies minimum sizes and charges for cache writes. Hits and savings vary. Standard corrections cannot read the discounted background cache.
+
+**Background data.** OpenAI temporarily retains request and response data for background retrieval even with `store=false`. Review the [data controls](https://developers.openai.com/api/docs/guides/your-data) before sending candidate details.
 
 ## Privacy and API
 
@@ -182,7 +186,7 @@ Local generation routes require the `X-Astra: 1` header and explicit `"generated
 - `POST /queue/profiles/{key}/resume` takes the confirmed profile’s `revision`, a unique 32-character lowercase hexadecimal `request_id`, `generated: true` and one `posting` with `title`, `job` and optional `client`. It accepts optional `effort` and `processing` (`standard` or `fast`) and returns a single `job_id`. Reuse the same request ID if a response was lost.
 - `POST /queue/profiles/{key}/generate` takes the confirmed profile’s `revision`, a unique 32-character lowercase hexadecimal `request_id`, `generated: true` and 1–60 `postings`, each with `title`, `job` and optional `client`. Reuse that ID after a lost response to prevent duplicate charges. Posting-only routes reject requests before queueing.
 - The bulk response includes `batch` and `job_ids` in submission order. `POST /queue/progress` takes `ids` for up to 60 jobs and returns progress keyed by job ID. Deleted jobs are omitted. Set `include_postings: true` to restore the submitted titles, clients, descriptions and candidate names.
-- Bulk API settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `batch`) and `improve` (defaults to true for Standard and Fast, false for Batch). API clients can explicitly send `improve: false` for a single request. Batch rejects `improve: true`.
+- Bulk API settings include `effort` (default `low`), `processing` (default `standard`, also `fast` or `economy`) and `improve` (default true). The Batch processing page explicitly selects `economy`. Economy requires automatic correction. The old `batch` value is rejected for new work.
 - `POST /candidate` and imported profile responses include editable suggestions in `manual_prefill`. These may be incomplete. `POST /candidate/manual` validates structured details and returns a revision. `POST /queue/profiles/manual` saves the reviewed `manual` object with its `revision` and `confirmed: true`. Edits also include `profile_id` and `previous_revision`. The optional `import_source` retains the imported text locally for the source editor.
 - `POST /queue/jobs/{key}/rerun` takes a new request ID, generation flag, `keep_details: true` and optional settings. The original job must have candidate details.
 - `POST /run` and `POST /run/live` require a candidate resume in `resume`, a posting in `job`, the generation flag and `keep_details: true`. The live route is connection-bound. Use the queue for background work. For direct `POST /queue/batches` submissions, also supply `keep_details: true` and ensure the candidate name matches the resume.

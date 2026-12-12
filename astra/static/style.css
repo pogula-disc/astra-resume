@@ -70,7 +70,7 @@ input:not([type=checkbox]){font:inherit;border:1px solid #b7cbc4;background:#fcf
 .submittedJob:last-child{padding-bottom:0}
 .submittedJob details{padding:0;border:0;min-width:0}
 .submittedJob summary{overflow-wrap:anywhere}
-.submittedJob summary small{display:block;font-weight:400;margin:3px 0 0 18px}
+.submittedJob summary small{display:block;font-weight:400;margin:3px 0 0 18px;white-space:pre-line}
 .submittedJob p{width:100cqw;white-space:pre-wrap;overflow-wrap:anywhere;max-height:174px;overflow:auto;font-size:14px;padding:12px;margin:12px 0 0;border:1px solid var(--line);background:#f8faf9;border-radius:9px}
 .jobProgress{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:10px 12px;min-height:40px;font-size:13px;line-height:1.25;font-variant-numeric:tabular-nums;background:#f3f6f7;color:#425762;border:1px solid #dbe2e5}
 .jobProgress::after{content:"";width:6px;height:6px;border-top:1.5px solid;border-right:1.5px solid;transform:rotate(45deg);margin-right:2px}

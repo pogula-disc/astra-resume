@@ -91,7 +91,14 @@ class Web(unittest.TestCase):
             self.assertTrue(res.json()["resume"].startswith("Avery Chen\n"))
             self.assertEqual(post.call_count, 2)
             first, second = (call.kwargs["json"] for call in post.call_args_list)
-            self.assertEqual(json.loads(first["input"]), {"posting":data["job"],
-                "fixed_roles":fixed["roles"], "fixed_education":fixed["education"]})
-            self.assertIn("previous_test", json.loads(second["input"]))
+            self.assertEqual(first["prompt_cache_options"], {"mode":"explicit","ttl":"30m"})
+            self.assertEqual(first["input"][:2], second["input"][:2])
+            self.assertEqual([m["role"] for m in first["input"]], ["developer","user","user"])
+            shared, variable = [m["content"][0] for m in first["input"][1:]]
+            self.assertEqual(shared["prompt_cache_breakpoint"], {"mode":"explicit"})
+            self.assertEqual(json.loads(shared["text"]), {"fixed_roles":fixed["roles"],
+                                                        "fixed_education":fixed["education"]})
+            self.assertNotIn("prompt_cache_breakpoint", variable)
+            self.assertEqual(json.loads(variable["text"]), {"posting":data["job"]})
+            self.assertIn("previous_test", json.loads(second["input"][-1]["content"][0]["text"]))
             self.assertEqual(first["reasoning"]["effort"], "low")

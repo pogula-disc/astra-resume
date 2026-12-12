@@ -4,7 +4,7 @@ from typing import Literal
 from .model import LEGACY_ASTRA, MODEL
 
 ModelName = Literal["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
-Processing = Literal["standard", "fast", "batch"]
+Processing = Literal["standard", "fast", "economy", "batch"]
 
 # Uncached input, cached input reads, output per million tokens, Standard.
 RATES = {
@@ -27,7 +27,7 @@ def estimate(model, processing, usage):
         return None
     # Already submitted batches can still return usage under the old model ID.
     inp, read, out = (8, .40, 40) if model == LEGACY_ASTRA else RATES[model]
-    multiplier = {"standard": 1, "fast": 2, "batch": .5}.get(processing)
+    multiplier = {"standard": 1, "fast": 2, "economy": .7, "batch": .5}.get(processing)
     if multiplier is None:
         return None
     cost = ((incoming-cached-written)*inp + cached*read + written*inp*1.25 + outgoing*out)

@@ -31,6 +31,11 @@ class Generation(Strict):
 
     @model_validator(mode="after")
     def validate_workflow(self):
+        if getattr(self, "processing", None) == "economy":
+            if not self.fictional or not hasattr(self, "postings") or self.model != MODEL:
+                raise ValueError("Economy is available only for Astra on the Batch processing page.")
+            if "improve" in self.model_fields_set and not self.improve:
+                raise ValueError("Economy includes automatic corrections.")
         if self.fictional:
             if self.match or self.hybrid or self.simulation or self.refine:
                 raise ValueError("Refresh the dashboard to use the resume generator.")

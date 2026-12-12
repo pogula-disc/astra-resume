@@ -228,7 +228,7 @@ def compact_versions(instructions, data):
     return instructions, compact
 
 
-def request_parts(schema, instructions, data, effort, model=MODEL):
+def request_parts(schema, instructions, data, effort, model=MODEL, *, cache=True):
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         raise ServiceError("Set OPENAI_API_KEY in .env and restart the app. The sample works without a key.")
@@ -237,6 +237,19 @@ def request_parts(schema, instructions, data, effort, model=MODEL):
                 instructions=instructions, input=json.dumps(data, ensure_ascii=False, separators=(",", ":")),
                 text={"format": dict(type="json_schema", name=schema.__name__, strict=True,
                                      schema=schema.model_json_schema())})
+    if cache and model == MODEL and "fixed_roles" in data:
+        # Only the shared prefix is worth writing. The JD and any previous draft
+        # stay outside it. Candidate-supplied values must remain user content.
+        fixed = {k: data[k] for k in ("fixed_roles", "fixed_education")}
+        variable = {k: v for k, v in data.items() if k not in fixed}
+        def content(value):
+            return dict(type="input_text", text=json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+        body["input"] = [
+            dict(role="developer", content=body.pop("instructions")),
+            dict(role="user", content=[dict(content(fixed), prompt_cache_breakpoint={"mode": "explicit"})]),
+            dict(role="user", content=[content(variable)]),
+        ]
+        body["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
     return body, {"Authorization": "Bearer " + key}
 
 

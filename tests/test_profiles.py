@@ -112,7 +112,9 @@ class SavedProfiles(unittest.TestCase):
                 first=c.post(url,json=request)
                 self.assertEqual(first.status_code,202)
                 self.assertEqual(c.post(url,json=request).json(),first.json())
-                self.assertEqual(c.post(url,json=dict(generation(saved),processing="batch")).status_code,202)
+                self.assertEqual(c.post(url,json=dict(generation(saved),processing="batch")).status_code,400)
+                self.assertEqual(c.post(url,json=dict(generation(saved),processing="economy",improve=False)).status_code,422)
+                self.assertEqual(c.post(url,json=dict(generation(saved),processing="economy")).status_code,202)
                 self.assertEqual(c.post(url,json=generation(saved)).status_code,400)
             jobs=c.get("/queue").json()["jobs"]
             self.assertEqual(len(jobs),60)
@@ -133,7 +135,7 @@ class SavedProfiles(unittest.TestCase):
             self.assertEqual(c.post(url, json=body).status_code, 400)
             self.save(c)
             for change in (dict(postings=[posting]), dict(posting=[posting, posting]),
-                           dict(processing="batch"), dict(generated=False), dict(keep_details=False)):
+                           dict(processing="batch"), dict(processing="economy"), dict(generated=False), dict(keep_details=False)):
                 with self.subTest(change=change):
                     self.assertEqual(c.post(url, json={**body, **change}).status_code, 422)
             self.assertEqual(c.post(url, json=dict(body, revision="0"*64)).status_code, 400)
@@ -159,6 +161,10 @@ class SavedProfiles(unittest.TestCase):
             self.assertEqual(c.get("/settings").json()["model"], "gpt-6.3-astra")
             self.assertEqual({j["model"] for j in jobs.values()}, {"gpt-6.3-astra"})
             self.assertNotEqual(jobs[first]["folder"], jobs[second]["folder"])
+            self.assertFalse(jobs[first].get("duplicate"))
+            self.assertTrue(jobs[second]["duplicate"])
+            rerun = dict(generated=True, keep_details=True, request_id=uuid4().hex, processing="economy")
+            self.assertEqual(c.post("/queue/jobs/" + first + "/rerun", json=rerun).status_code, 422)
             self.assertFalse(any(j["bulk"] for j in jobs.values()))
             self.assertEqual((jobs[first]["processing"], jobs[first]["effort"]), ("standard", "low"))
             self.assertEqual((jobs[second]["processing"], jobs[second]["effort"]), ("fast", "high"))
@@ -177,7 +183,7 @@ class SavedProfiles(unittest.TestCase):
             saved = self.save(c)
             url = "/queue/profiles/" + saved["id"] + "/generate"
             first, second = c.post(url, json=generation(saved, 2)).json()["job_ids"]
-            discounted, = c.post(url, json=dict(generation(saved), processing="batch")).json()["job_ids"]
+            discounted, = c.post(url, json=dict(generation(saved), processing="economy")).json()["job_ids"]
             individual, = c.post(url, json=generation(saved)).json()["job_ids"]
             c.post("/queue/jobs/" + first + "/delete", json={"confirmed": True}).raise_for_status()
             group = {j["id"]: j["bulk"] for j in c.get("/queue").json()["jobs"]}
@@ -190,7 +196,7 @@ class SavedProfiles(unittest.TestCase):
             url = "/queue/profiles/" + saved["id"] + "/generate"
             individual, = c.post(url, json=generation(saved)).json()["job_ids"]
             pair = c.post(url, json=generation(saved, 2)).json()["job_ids"]
-            discounted, = c.post(url, json=dict(generation(saved), processing="batch")).json()["job_ids"]
+            discounted, = c.post(url, json=dict(generation(saved), processing="economy")).json()["job_ids"]
         db = sqlite3.connect(self.db)
         with db:
             for key, raw in db.execute("SELECT id,info FROM jobs").fetchall():

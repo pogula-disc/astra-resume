@@ -15,6 +15,7 @@ import zipfile
 
 from . import candidate, display, files, progress, dates, pricing
 from .remote import RemoteBatches
+from .economy import Economy, WINDOW
 from .profiles import Profiles
 from .batches import LIMIT, Batch, Job, Posting, filename
 from .fictional import CANDIDATE_REQUIRED, fixed_details
@@ -43,6 +44,10 @@ CREATE INDEX IF NOT EXISTS job_batch ON jobs(batch);
 def status(phase):
     return dict(phase=phase, detail="", calls=0, maximum=0, tokens=0, characters=0,
                 formats=[], score=None, warning="", events=[], updated=time.time())
+
+
+def posting_digest(description):
+    return hashlib.sha256(" ".join(description.casefold().split()).encode()).digest()
 
 
 def documents(result):
@@ -83,6 +88,7 @@ class Queue:
         self.unmoved = dates.organize(self.db, self.exports)
         self.profiles = Profiles(self.db)
         self.remote = RemoteBatches(self)
+        self.economy = Economy(self)
         self.recover()
 
     def recover(self):
@@ -95,12 +101,16 @@ class Queue:
                 if row["result"]:
                     # A completed model response was checkpointed before export.
                     self.save(row["id"], info, *documents(json.loads(row["result"])))
+                elif info.get("economy_id") and info["calls"] == 1:
+                    # Resume polling the accepted response, never repeat a paid POST.
+                    continue
                 elif not info.get("group"):
                     self.finish(row["id"], "interrupted", info, "Server stopped during generation. Retry manually.")
 
     def retire_old_submissions(self):
         # Leave submitted provider batches alone. Stop unassigned jobs before billing.
         note = "Choose a candidate to generate a resume from this posting."
+        retired_batch = "This batch was never submitted. Create an Economy batch or use Rerun."
 
         def retired(info):
             return not info.get("fictional") or not info.get("keep_details")
@@ -109,9 +119,13 @@ class Queue:
             info = json.loads(raw)
             if retired(info):
                 self.finish(key, "interrupted", info, note)
+            elif info.get("processing") == "batch":
+                self.finish(key, "interrupted", info, retired_batch)
         for gid, in self.db.execute("SELECT id FROM remote_groups WHERE phase IN ('new','uploaded')").fetchall():
             if any(retired(item) for item in self.remote.members(gid).values()):
                 self.remote.end(gid, "interrupted", note)
+            else:
+                self.remote.end(gid, "interrupted", retired_batch)
 
     def has_waiting(self):
         return bool(self.db.execute("SELECT 1 FROM jobs WHERE state='queued' LIMIT 1").fetchone())
@@ -177,6 +191,13 @@ class Queue:
             raise ValueError("The date folder must be a local directory.")
         parent.mkdir(mode=0o700, exist_ok=True)
         used = set()
+        # Repeated content is informational. Only a replay of the same request
+        # ID, handled above, should ever return an existing job.
+        seen = set()
+        if profile_id:
+            seen.update(posting_digest(r[0]) for r in self.db.execute(
+                "SELECT j.description FROM jobs j JOIN batch_profiles p ON p.batch=j.batch WHERE p.profile=?",
+                (profile_id,)))
         with self.db:
             self.capacity(len(batch.postings))
             self.db.execute("INSERT INTO batches VALUES (?,?,?,?,?)",
@@ -186,9 +207,15 @@ class Queue:
             for posting in batch.postings:
                 stem = filename(batch.candidate, posting, used)
                 info = dict(status("Waiting for a worker"), model=batch.model, processing=batch.processing,
-                            bulk=len(batch.postings) > 1 or batch.processing == "batch",
+                            bulk=len(batch.postings) > 1 or batch.processing in ("batch", "economy"),
                             effort=batch.effort, hybrid=batch.hybrid, simulation=batch.simulation or batch.fictional,
                             fictional=batch.fictional, keep_details=batch.keep_details, queued_at=now)
+                fingerprint = posting_digest(posting.job)
+                if fingerprint in seen:
+                    info["duplicate"] = True
+                seen.add(fingerprint)
+                if batch.processing == "economy":
+                    info["deadline"] = now + WINDOW
                 if previous:
                     info.update(previous_id=previous["id"], previous_score=previous["score"])
                 self.db.execute("""INSERT INTO jobs(id,batch,title,client,description,stem,state,info)
@@ -223,6 +250,10 @@ class Queue:
             info = json.loads(row["info"])
             state = row["state"]
             item = dict(batch=row["batch"], state=state, score=info.get("score"))
+            if info.get("duplicate"):
+                item["duplicate"] = True
+            if state in ACTIVE and "deadline" in info:
+                item["deadline"] = info["deadline"]
             if state == "running":
                 item.update(elapsed=max(0, now - row["started"]), calls=info.get("calls", 0),
                             phase=info["phase"], processing=info.get("processing"))
@@ -235,7 +266,7 @@ class Queue:
                     candidates[batch] = json.loads(raw)["candidate"]
                 bulk = info.get("bulk")
                 if bulk is None:
-                    bulk = info.get("processing") == "batch" or len(self.job_ids(batch)) > 1
+                    bulk = info.get("processing") in ("batch", "economy") or len(self.job_ids(batch)) > 1
                 item.update(title=row["title"], client=row["client"], job=row["description"],
                             candidate=candidates[batch], bulk=bulk)
             jobs[row["id"]] = item
@@ -250,12 +281,13 @@ class Queue:
                                     ORDER BY b.created DESC,j.rowid"""):
             item = dict(r)
             item.update(json.loads(item.pop("info")))
+            item.pop("economy_id", None)
             item["day"] = item["folder"][:10]
             item.setdefault("model", LEGACY_ASTRA)
             item.setdefault("processing", "standard")
             # Original multi-posting jobs predate the bulk flag.
             size = item.pop("siblings")
-            item.setdefault("bulk", size > 1 or item["processing"] == "batch")
+            item.setdefault("bulk", size > 1 or item["processing"] in ("batch", "economy"))
             # Older saved jobs stored only the minimum of the three dimensions.
             target = 100 if item.get("simulation") else TARGET
             item["target_met"] = None
@@ -292,7 +324,9 @@ class Queue:
             raise ValueError("This job is already finished or saving.")
         if json.loads(row["info"]).get("group"):
             raise ValueError("Submitted OpenAI batches can only be cancelled as a group.")
-        self.finish(key, "cancelled", json.loads(row["info"]), "Cancelled")
+        info = json.loads(row["info"])
+        self.finish(key, "cancelled", info, "Cancelled")
+        self.economy.cancel(key, info)
         if key in self.tasks:
             self.tasks[key].cancel()
         self.pump()
@@ -384,6 +418,8 @@ class Queue:
                             (row["batch"], row["batch"]))
             if removed.rowcount:
                 self.db.execute("DELETE FROM batch_profiles WHERE batch=?", (row["batch"],))
+        if row["state"] in ACTIVE:
+            self.economy.cancel(key, info)
         if key in self.tasks:
             self.tasks[key].cancel()
 
@@ -401,7 +437,9 @@ class Queue:
                     hybrid=common.get("hybrid", False), simulation=common.get("simulation", False) or common.get("fictional", False),
                     fictional=common.get("fictional", False), keep_details=common.get("keep_details", False),
                     queued_at=time.time())
-        for field in ("bulk","previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
+        if info["processing"] == "economy":
+            info["deadline"] = info["queued_at"] + WINDOW
+        for field in ("bulk","duplicate","previous_id","previous_score","tokens","usd","priced_calls","input_tokens","output_tokens","cached_tokens","cache_write_tokens"):
             if field in previous:
                 info[field] = previous[field]
         info["prior_calls"] = previous.get("prior_calls", 0) + previous.get("calls", 0)
@@ -415,6 +453,7 @@ class Queue:
             return
         config = self.settings()
         self.remote.pump(paused=bool(config["pause"]))
+        self.economy.pump(paused=bool(config["pause"]))
         room = config["parallel"] - len(self.tasks)
         if config["pause"] or room <= 0:
             return
@@ -422,7 +461,7 @@ class Queue:
         for row in pending:
             key = row["id"]
             info = json.loads(row["info"])
-            if key in self.tasks or info.get("processing") == "batch":
+            if key in self.tasks or info.get("processing") in ("batch", "economy"):
                 continue
             info.update(phase="Starting", model=request_model(info.get("model")))
             info.setdefault("processing", "standard")
@@ -647,6 +686,7 @@ class Queue:
 
     async def close(self):
         self.closing = True
+        await self.economy.close()
         await self.remote.close()
         tasks = list(self.tasks.values())
         for task in tasks:

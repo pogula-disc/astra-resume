@@ -42,7 +42,7 @@ def request_line(key, job):
     steps = steps_for(job)
     try:
         _, schema, instructions, data = next(steps)
-        body, _ = request_parts(schema, instructions, data, job.effort, job.model)
+        body, _ = request_parts(schema, instructions, data, job.effort, job.model, cache=False)
         return json.dumps(dict(custom_id=key, method="POST", url="/v1/responses", body=body),
                           ensure_ascii=False, separators=(",", ":"))
     finally:

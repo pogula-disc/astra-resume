@@ -135,13 +135,13 @@ class Live(unittest.TestCase):
 
     def test_completed_invalid_schema_repairs_once_without_echoing_content(self):
         invalid = dict(status="completed", output=[dict(type="message", content=[
-            dict(type="output_text", text='{"summary":"private"}')])])
+            dict(type="output_text", text='{"summary":"private_draft_marker"}')])])
         calls, events = self.post([
             httpx.Response(200, content=frame("response.completed", response=invalid)),
             httpx.Response(200, content=b"".join(frames(example_answer())))])
         self.assertEqual(len(calls), 2)
-        self.assertIn("repair", json.loads(calls[1]["input"]))
-        self.assertNotIn("private", calls[1]["input"])
+        self.assertIn("repair", json.loads(calls[1]["input"][-1]["content"][0]["text"]))
+        self.assertNotIn("private_draft_marker", json.dumps(calls[1]["input"]))
         self.assertEqual(events[-1]["result"]["after"], 95)
         self.assertEqual(events[-1]["result"]["saved_pass"], 2)
 
